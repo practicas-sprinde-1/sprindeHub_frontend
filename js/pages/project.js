@@ -17,7 +17,7 @@ start();
 async function start() {
   const projectId = getProjectIdFromUrl();
   const project = await getProjectById(projectId);
-  renderHeader(project);
+  renderHeader();
 
   if (!isValidProject(projectId, project)) {
     showProjectError();
@@ -28,14 +28,16 @@ async function start() {
   document.querySelector("#project-detail").hidden = false;
 }
 
-function renderHeader(project) {
+function renderHeader() {
   const storedUser = sessionStorage.getItem("userInfo");
   const user = storedUser ? JSON.parse(storedUser) : undefined;
 
   document
     .querySelector("#header-container")
     .append(createHeader(user.username, "./profile.html"));
+}
 
+function renderProjectSummary(project) {
   document.title = `${project.name} - Sprinde`;
   renderClient(project.client);
 
@@ -69,17 +71,21 @@ function showProjectError() {
 }
 
 function renderProject(project) {
-  renderProjectData(project);
+  renderProjectSummary(project);
   renderProjectData(project);
   configureProjectActions(project);
 }
 
 function renderClient(client) {
-  if (client === null) return;
-
   const clientLink = document.querySelector("#project-client");
-  clientLink.textContent = `Cliente: ${client?.name}`;
-  clientLink.href = `./client.html?id=${client?.id}`;
+  if (!client) {
+    clientLink.textContent = "";
+    clientLink.removeAttribute("href");
+    return;
+  }
+
+  clientLink.textContent = `Cliente: ${client.name}`;
+  clientLink.href = `./client.html?id=${client.id}`;
 }
 
 function renderProjectData(project) {
