@@ -135,22 +135,34 @@ async function submitNewClient({
     is_active: true,
   };
 
+  saveButton.disabled = true;
   try {
-    saveButton.disabled = true;
     await setClient(newClient);
-    await onSaveSuccess();
-    closeModal();
-    showNotification({
-      type: "success",
-      title: "Cliente creado",
-      message: `Se ha creado el cliente ${newClient.name}.`,
-    });
   } catch (error) {
+    saveButton.disabled = false;
     showNotification({
       type: "error",
       title: "No se pudo guardar el cliente",
       message: error.message || "Ha ocurrido un error inesperado.",
       duration: 7000,
+    });
+    return;
+  }
+
+  closeModal();
+  showNotification({
+    type: "success",
+    title: "Cliente creado",
+    message: `Se ha creado el cliente ${newClient.name}.`,
+  });
+
+  try {
+    await onSaveSuccess?.();
+  } catch {
+    showNotification({
+      type: "info",
+      title: "Listado pendiente de actualizar",
+      message: "Recarga la página para ver el cliente que acabas de crear.",
     });
   }
 }
