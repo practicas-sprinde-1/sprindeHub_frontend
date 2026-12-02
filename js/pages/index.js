@@ -238,9 +238,12 @@ function createDomainsCell(domains) {
 
   domains.forEach((domain) => {
     const link = document.createElement("a");
+    const lowercaseUrl = domain.url.toLowerCase();
+    const hasProtocol =
+      lowercaseUrl.startsWith("http://") || lowercaseUrl.startsWith("https://");
 
     link.classList.add("domain-link");
-    link.href = `https://${domain.url}`;
+    link.href = hasProtocol ? domain.url : `https://${domain.url}`;
     link.target = "_blank";
     link.textContent = domain.url;
     cell.append(link);
