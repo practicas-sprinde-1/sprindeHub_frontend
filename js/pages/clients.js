@@ -11,6 +11,7 @@ import { showNotification } from "../components/notifications.js";
 import { openNewClientModal } from "../features/client-create-modal.js";
 import { createEditModalClient } from "../features/client-edit-modal.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
+import { openClientBackupImportDialog } from "../features/client-backup.js";
 
 const headerContainer = document.querySelector("#header-container");
 const tableBody = document.querySelector("#clients-table-body");
@@ -31,7 +32,11 @@ let selectedClient = null;
 let isLoadingClients = false;
 let isClientActionInProgress = false;
 
+const storedUser = sessionStorage.getItem("userInfo");
+const currentUser = storedUser ? JSON.parse(storedUser) : undefined;
+
 configureHeader();
+configureClientBackupImport();
 
 const clientsTable = createPaginatedTable({
   tableBody,
@@ -62,10 +67,20 @@ registerEventListeners();
 await loadClients();
 
 function configureHeader() {
-  const storedUser = sessionStorage.getItem("userInfo");
-  const currentUser = storedUser ? JSON.parse(storedUser) : undefined;
   const header = createHeader(currentUser.username, "./profile.html");
   headerContainer.append(header);
+}
+
+function configureClientBackupImport() {
+  if (currentUser.role !== "ADMIN") {
+    return;
+  }
+
+  const importClientButton = document.querySelector("#button-import-client");
+  importClientButton.hidden = false;
+  importClientButton.addEventListener("click", () =>
+    openClientBackupImportDialog(),
+  );
 }
 
 function registerEventListeners() {

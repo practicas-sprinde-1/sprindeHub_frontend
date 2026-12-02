@@ -58,6 +58,7 @@
 .client-title {
   padding: 24px 28px;
   background-color: var(--navy);
+  overflow-wrap: anywhere;
 }
 
 .client-header h1 {

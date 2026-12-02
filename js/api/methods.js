@@ -132,7 +132,7 @@ async function checkResponse(response, errorMessage) {
   }
 }
 
-async function requestWithToken(url, options) {
+export async function requestWithToken(url, options) {
   let response = await makeRequest(url, options);
 
   if (response.status !== 401) {
@@ -182,7 +182,7 @@ async function getResponseError(response, defaultMessage) {
   return responseError;
 }
 
-async function getJsonData(response) {
+export async function getJsonData(response) {
   try {
     return await response.json();
   } catch {

@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="../css/components/confirm-modal.css" />
     <link rel="stylesheet" href="../css/pages/client.css" />
     <link rel="stylesheet" href="../css/components/client-edit-modal.css" />
+    <link rel="stylesheet" href="../css/components/client-backup.css" />
   </head>
   <body>
     <div id="header-container"></div>
@@ -44,6 +45,31 @@
         <header class="client-header">
           <h1 class="client-title" id="client-title"></h1>
           <span id="client-status" class="client-status"></span>
+          <div class="client-backup-actions" hidden>
+            <button
+              class="client-backup-button"
+              type="button"
+              data-backup-format="json"
+            >
+              Descargar JSON
+            </button>
+            <button
+              class="client-backup-button"
+              type="button"
+              data-backup-format="csv"
+            >
+              Descargar CSV
+            </button>
+            <button
+              class="client-backup-button"
+              type="button"
+              data-backup-import
+              hidden
+            >
+              Importar copia
+            </button>
+            <span role="status" data-backup-status></span>
+          </div>
         </header>
 
         <div class="client-relations">
