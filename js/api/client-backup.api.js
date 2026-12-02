@@ -19,7 +19,11 @@ export async function getClientBackup(clientId, format) {
   return { file, filename };
 }
 
-export async function importClientBackup(file, clientId, confirmedProjectIds) {
+export async function requestClientBackupImport(
+  file,
+  clientId,
+  confirmedProjectIds,
+) {
   const formData = new FormData();
   formData.set("file", file);
   if (confirmedProjectIds.length > 0) {

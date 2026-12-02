@@ -10,6 +10,10 @@ import {
 import { getProjectByClientId } from "../api/project.api.js";
 import { getTagsByClientId } from "../api/tag.api.js";
 import { showNotification } from "../components/notifications.js";
+import {
+  configureClientBackupActions,
+  showCreatedClientBackupNotice,
+} from "../features/client-backup.js";
 
 const CLIENT_ERROR_MESSAGE =
   "Ha ocurrido algún error con este cliente. Inténtelo de nuevo más tarde";
@@ -29,6 +33,7 @@ const client = await getClientById(clientId);
 if (isValidClient(clientId, client)) {
   renderClient(client);
   clientDetail.hidden = false;
+  showCreatedClientBackupNotice(client.id);
 } else {
   showClientError();
 }
@@ -36,7 +41,7 @@ if (isValidClient(clientId, client)) {
 function isValidClient(id, clientData) {
   const isIdAnInteger = Number.isInteger(id);
   const isIdPositive = id >= 1;
-  const hasClientData = clientData !== null && clientData !== undefined; // Más claro en JS que usar Boolean()
+  const hasClientData = clientData !== null && clientData !== undefined;
 
   return isIdAnInteger && isIdPositive && hasClientData;
 }
@@ -48,11 +53,19 @@ function showClientError() {
 
 async function renderClient(clientData) {
   renderClientInformation(clientData);
+  configureClientBackupActions(clientData, currentUser.role, () =>
+    reloadClient(clientData.id),
+  );
   const assignedProjects = await loadAndRenderProjects(clientData.id);
   await loadAndRenderTags(clientData.id);
   configureEditAction(clientData, assignedProjects);
   configureFavoriteAction(clientData);
   configureDeleteAction(clientData);
+}
+
+async function reloadClient(clientId) {
+  const clientData = await getClientById(clientId);
+  await renderClient(clientData);
 }
 
 function renderClientInformation(clientData) {
