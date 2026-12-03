@@ -12,7 +12,7 @@ function start() {
 
   document
     .querySelector("#header-container")
-    .append(createHeader(cachedUser.username, "./profile.html"));
+    .append(createHeader(cachedUser, "./profile.html"));
 
   configureProjectForm(document.querySelector("#project-form"));
 }

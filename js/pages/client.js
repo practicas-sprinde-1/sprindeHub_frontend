@@ -27,7 +27,7 @@ const clientId = Number(new URLSearchParams(window.location.search).get("id"));
 if (currentUser) {
   document
     .querySelector("#header-container")
-    .append(createHeader(currentUser.username, "./profile.html"));
+    .append(createHeader(currentUser, "./profile.html"));
   await loadClientDetail();
 }
 

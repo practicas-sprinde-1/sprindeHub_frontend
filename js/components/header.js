@@ -1,4 +1,5 @@
 import { logout } from "../api/methods.js";
+import { getProfile } from "../api/profile.api.js";
 
 const DARK_MODE_CLASS = "dark-mode";
 const THEME_STORAGE_KEY = "theme";
@@ -27,15 +28,67 @@ const NAVIGATION_ITEMS = [
 
 loadTheme();
 
-export function createHeader(userName, profileUrl) {
+export function createHeader(user, profileUrl) {
+  protectRestoredPage(user);
   const header = document.createElement("header");
   header.classList.add("main-header");
   header.append(
-    createProfileLink(userName, profileUrl),
+    createProfileLink(user.username, profileUrl),
     createHeaderActions(profileUrl),
   );
 
   return header;
+}
+
+function protectRestoredPage(user) {
+  const { body } = document;
+  const previousDisplay = body.style.display;
+  let navigation = 0;
+
+  window.addEventListener("pagehide", () => {
+    navigation += 1;
+    body.style.display = "none";
+  });
+
+  window.addEventListener("pageshow", async (event) => {
+    if (!event.persisted) return;
+
+    const restoredNavigation = navigation;
+    const refreshToken = sessionStorage.getItem("refreshToken");
+    if (!sessionStorage.getItem("accessToken") && !refreshToken) {
+      logout();
+      return;
+    }
+
+    let activeUser;
+    try {
+      activeUser = await getProfile();
+    } catch (error) {
+      if (navigation === restoredNavigation && error.status !== 401) {
+        logout();
+      }
+      return;
+    }
+
+    if (navigation !== restoredNavigation) return;
+
+    if (!sessionStorage.getItem("accessToken")) {
+      logout();
+      return;
+    }
+
+    if (
+      activeUser.id !== user.id ||
+      activeUser.role !== user.role ||
+      sessionStorage.getItem("refreshToken") !== refreshToken
+    ) {
+      sessionStorage.setItem("userInfo", JSON.stringify(activeUser));
+      window.location.reload();
+      return;
+    }
+
+    body.style.display = previousDisplay;
+  });
 }
 
 function loadTheme() {

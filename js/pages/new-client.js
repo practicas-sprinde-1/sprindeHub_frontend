@@ -21,7 +21,7 @@ export function configureClientForm(form) {
 }
 
 function renderHeader(cachedUser) {
-  const header = createHeader(cachedUser.username, "./profile.html");
+  const header = createHeader(cachedUser, "./profile.html");
 
   document.querySelector("#header-container").append(header);
 }

@@ -9,7 +9,7 @@ const MIN_PASSWORD_LENGTH = 10;
 
 const currentUser = await getProfile();
 const headerContainer = document.querySelector("#header-container");
-headerContainer.append(createHeader(currentUser.username, "./profile.html"));
+headerContainer.append(createHeader(currentUser, "./profile.html"));
 
 renderUserDetails(currentUser);
 renderUserClients(currentUser.id);

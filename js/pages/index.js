@@ -108,7 +108,7 @@ async function configureHeader() {
   const currentUser = await getProfile();
 
   sessionStorage.setItem("userInfo", JSON.stringify(currentUser));
-  const header = createHeader(currentUser.username, "./pages/profile.html");
+  const header = createHeader(currentUser, "./pages/profile.html");
   headerContainer.append(header);
 }
 

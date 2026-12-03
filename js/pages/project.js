@@ -54,7 +54,7 @@ async function start() {
 function renderHeader(user) {
   document
     .querySelector("#header-container")
-    .append(createHeader(user.username, "./profile.html"));
+    .append(createHeader(user, "./profile.html"));
 }
 
 function renderProjectHeaderDetails(project) {

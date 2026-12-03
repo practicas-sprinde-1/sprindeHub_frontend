@@ -64,7 +64,7 @@ async function loadUsers() {
 
 function checkUserAccess(currentUser) {
   const headerContainer = document.querySelector("#header-container");
-  headerContainer.append(createHeader(currentUser.username, "./profile.html"));
+  headerContainer.append(createHeader(currentUser, "./profile.html"));
 
   if (currentUser.role === "ADMIN") return true;
 

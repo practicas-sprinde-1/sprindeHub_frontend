@@ -5,6 +5,7 @@ export async function getProfile() {
   return getData(
     `${API_BASE_URL}/users/me`,
     "No se ha podido acceder a tu perfil.",
+    { cache: "no-store" },
   );
 }
 

@@ -14,8 +14,8 @@ const FORBIDDEN_ERROR_MESSAGE = "No has podido acceder a estos archivos";
 const EXPIRED_SESSION_ERROR_MESSAGE = "La sesión ha caducado";
 const LOGIN_URL = "/pages/login.html";
 
-export async function getData(url, errorMessage) {
-  return getJson(url, errorMessage);
+export async function getData(url, errorMessage, options) {
+  return getJson(url, errorMessage, options);
 }
 
 export async function getPaginatedData(
@@ -102,8 +102,9 @@ function buildPaginationQuery(limit, offset, search, filters) {
   return query;
 }
 
-async function getJson(url, errorMessage) {
+async function getJson(url, errorMessage, options) {
   const response = await requestWithToken(url, {
+    ...options,
     method: "GET",
     headers: ACCEPT_JSON_HEADERS,
   });

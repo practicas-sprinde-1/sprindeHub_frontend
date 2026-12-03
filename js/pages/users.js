@@ -62,7 +62,7 @@ if (currentUser.role === ADMIN_ROLE) {
 }
 
 function configureHeader() {
-  const header = createHeader(currentUser.username, "./profile.html");
+  const header = createHeader(currentUser, "./profile.html");
   headerContainer.append(header);
 }
 
