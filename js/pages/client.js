@@ -1,3 +1,4 @@
+import { requireCachedUser } from "../api/methods.js";
 import { createHeader } from "../components/header.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
 import { createEditModalClient } from "../features/client-edit-modal.js";
@@ -16,21 +17,19 @@ import {
   showCreatedClientBackupNotice,
 } from "../features/client-backup.js";
 
-const storedUser = sessionStorage.getItem("userInfo");
-const currentUser = storedUser ? JSON.parse(storedUser) : undefined;
-
-if (currentUser) {
-  document
-    .querySelector("#header-container")
-    .append(createHeader(currentUser.username, "./profile.html"));
-}
+const currentUser = requireCachedUser();
 
 const clientDetail = document.querySelector("#client-detail");
 const clientError = document.querySelector("#client-error");
 const clientActions = document.querySelector(".client-actions");
 const clientId = Number(new URLSearchParams(window.location.search).get("id"));
 
-await loadClientDetail();
+if (currentUser) {
+  document
+    .querySelector("#header-container")
+    .append(createHeader(currentUser.username, "./profile.html"));
+  await loadClientDetail();
+}
 
 async function loadClientDetail() {
   if (!Number.isInteger(clientId) || clientId < 1) {

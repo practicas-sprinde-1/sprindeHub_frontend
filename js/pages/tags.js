@@ -1,3 +1,4 @@
+import { requireCachedUser } from "../api/methods.js";
 import { deleteTag, getTags } from "../api/tag.api.js";
 import { getClientById, getLightClients } from "../api/client.api.js";
 import { createHeader } from "../components/header.js";
@@ -25,9 +26,9 @@ let selectedTag = null;
 let isLoadingTags = false;
 let isTagActionInProgress = false;
 
-configureHeader();
+const currentUser = requireCachedUser();
 
-const tagsTable = createPaginatedTable({
+const tagsTable = currentUser && createPaginatedTable({
   tableBody,
   searchInput,
   recordsPerPageSelect,
@@ -49,11 +50,13 @@ const tagsTable = createPaginatedTable({
   },
 });
 
-registerEventListeners();
-await loadTags();
+if (currentUser) {
+  configureHeader();
+  registerEventListeners();
+  await loadTags();
+}
 
 function configureHeader() {
-  const currentUser = JSON.parse(sessionStorage.getItem("userInfo") || "null");
   const header = createHeader(currentUser.username, "./profile.html");
   headerContainer.append(header);
 }

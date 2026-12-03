@@ -1,3 +1,4 @@
+import { requireCachedUser } from "../api/methods.js";
 import { createPaginatedTable } from "../components/paginated-table.js";
 import { getClientById } from "../api/client.api.js";
 import { getCommandById } from "../api/command.api.js";
@@ -29,7 +30,8 @@ const ENTITY_LOADERS = {
   TAG: getTagById,
 };
 
-checkUserAccess();
+const currentUser = requireCachedUser();
+const canViewLogs = currentUser && checkUserAccess(currentUser);
 
 const tableBody = document.querySelector("#logs-table-body");
 const tableStatusMessage = document.querySelector("#logs-status");
@@ -40,7 +42,7 @@ const previousPageButton = document.querySelector("#previous-page");
 const nextPageButton = document.querySelector("#next-page");
 const pageInformation = document.querySelector("#page-information");
 
-const users = await loadUsers();
+const users = canViewLogs ? await loadUsers() : [];
 
 async function loadUsers() {
   const allUsers = [];
@@ -60,13 +62,11 @@ async function loadUsers() {
   return allUsers;
 }
 
-function checkUserAccess() {
-  const storedUser = sessionStorage.getItem("userInfo");
-  const currentUser = storedUser ? JSON.parse(storedUser) : undefined;
+function checkUserAccess(currentUser) {
   const headerContainer = document.querySelector("#header-container");
   headerContainer.append(createHeader(currentUser.username, "./profile.html"));
 
-  if (currentUser.role === "ADMIN") return;
+  if (currentUser.role === "ADMIN") return true;
 
   showNotification({
     type: "error",
@@ -78,6 +78,7 @@ function checkUserAccess() {
   setTimeout(() => {
     window.location.href = "../index.html";
   }, 1500);
+  return false;
 }
 
 function createCell(text = "") {
@@ -188,7 +189,7 @@ function handleFiltersChanged(filters) {
   return logsTable.setFilters(filters);
 }
 
-const logsTable = createPaginatedTable({
+const logsTable = canViewLogs && createPaginatedTable({
   tableBody,
   searchInput,
   recordsPerPageSelect,
@@ -202,10 +203,11 @@ const logsTable = createPaginatedTable({
   onLoadEnd: () => showTableStatus(""),
 });
 
-const logsFilterBar = createLogsFilterBar(handleFiltersChanged, users);
-filtersContainer.appendChild(logsFilterBar);
-
-await logsTable.load();
+if (canViewLogs) {
+  const logsFilterBar = createLogsFilterBar(handleFiltersChanged, users);
+  filtersContainer.appendChild(logsFilterBar);
+  await logsTable.load();
+}
 
 export async function findEntity(entityType, entityId) {
   const loadEntity = ENTITY_LOADERS[entityType];

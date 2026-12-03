@@ -1,3 +1,4 @@
+import { requireCachedUser } from "../api/methods.js";
 import { createPaginatedTable } from "../components/paginated-table.js";
 import {
   deleteClientById,
@@ -32,13 +33,9 @@ let selectedClient = null;
 let isLoadingClients = false;
 let isClientActionInProgress = false;
 
-const storedUser = sessionStorage.getItem("userInfo");
-const currentUser = storedUser ? JSON.parse(storedUser) : undefined;
+const currentUser = requireCachedUser();
 
-configureHeader();
-configureClientBackupImport();
-
-const clientsTable = createPaginatedTable({
+const clientsTable = currentUser && createPaginatedTable({
   tableBody,
   searchInput,
   recordsPerPageSelect,
@@ -63,8 +60,12 @@ const clientsTable = createPaginatedTable({
   },
 });
 
-registerEventListeners();
-await loadClients();
+if (currentUser) {
+  configureHeader();
+  configureClientBackupImport();
+  registerEventListeners();
+  await loadClients();
+}
 
 function configureHeader() {
   const header = createHeader(currentUser.username, "./profile.html");

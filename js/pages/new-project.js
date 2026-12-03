@@ -1,4 +1,5 @@
 import { getLightClients } from "../api/client.api.js";
+import { requireCachedUser } from "../api/methods.js";
 import { setFullProject } from "../api/project.api.js";
 import { createHeader } from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
@@ -6,8 +7,8 @@ import { showNotification } from "../components/notifications.js";
 start();
 
 function start() {
-  const cachedUserData = sessionStorage.getItem("userInfo");
-  const cachedUser = cachedUserData ? JSON.parse(cachedUserData) : undefined;
+  const cachedUser = requireCachedUser();
+  if (!cachedUser) return;
 
   document
     .querySelector("#header-container")

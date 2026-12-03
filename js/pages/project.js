@@ -1,3 +1,4 @@
+import { requireCachedUser } from "../api/methods.js";
 import { createHeader } from "../components/header.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
 import { renderCommands } from "../utils/render-commands.js";
@@ -16,7 +17,10 @@ import { showNotification } from "../components/notifications.js";
 await start();
 
 async function start() {
-  renderHeader();
+  const currentUser = requireCachedUser();
+  if (!currentUser) return;
+
+  renderHeader(currentUser);
 
   const projectId = getProjectIdFromUrl();
   const notice = document.querySelector("#project-error");
@@ -47,11 +51,7 @@ async function start() {
   document.querySelector(".project-actions").hidden = false;
 }
 
-function renderHeader() {
-  const storedUser = sessionStorage.getItem("userInfo");
-  const user = storedUser ? JSON.parse(storedUser) : undefined;
-  if (!user) return;
-
+function renderHeader(user) {
   document
     .querySelector("#header-container")
     .append(createHeader(user.username, "./profile.html"));

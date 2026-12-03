@@ -1,11 +1,15 @@
 import { setClient } from "../api/client.api.js";
+import { requireCachedUser } from "../api/methods.js";
 import { createHeader } from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
 
 startPage();
 
 function startPage() {
-  renderHeader();
+  const cachedUser = requireCachedUser();
+  if (!cachedUser) return;
+
+  renderHeader(cachedUser);
 
   const clientForm = document.querySelector("#client-form");
   configureClientForm(clientForm);
@@ -16,19 +20,10 @@ export function configureClientForm(form) {
   form.addEventListener("submit", (event) => handleFormSubmit(event, form));
 }
 
-function renderHeader() {
-  const cachedUser = getCachedUser();
+function renderHeader(cachedUser) {
   const header = createHeader(cachedUser.username, "./profile.html");
 
   document.querySelector("#header-container").append(header);
-}
-
-function getCachedUser() {
-  const serializedUser = sessionStorage.getItem("userInfo");
-
-  if (!serializedUser) return undefined;
-
-  return JSON.parse(serializedUser);
 }
 
 async function handleFormSubmit(event, form) {

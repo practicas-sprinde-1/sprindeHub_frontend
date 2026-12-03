@@ -165,9 +165,18 @@ async function makeRequest(url, options) {
   });
 }
 
+export function requireCachedUser() {
+  const cachedUser = JSON.parse(sessionStorage.getItem("userInfo") || "null");
+  if (!cachedUser) {
+    window.location.replace(LOGIN_URL);
+  }
+  return cachedUser;
+}
+
 export function expireSession() {
   sessionStorage.removeItem("accessToken");
   sessionStorage.removeItem("refreshToken");
+  sessionStorage.removeItem("userInfo");
   window.location.replace(LOGIN_URL);
   throw Object.assign(new Error(EXPIRED_SESSION_ERROR_MESSAGE), { status: 401 });
 }
