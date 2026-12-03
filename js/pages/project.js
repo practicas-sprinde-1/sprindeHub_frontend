@@ -37,7 +37,7 @@ function renderHeader() {
     .append(createHeader(user.username, "./profile.html"));
 }
 
-function renderProjectSummary(project) {
+function renderProjectHeaderDetails(project) {
   document.title = `${project.name} - Sprinde`;
   renderClient(project.client);
 
@@ -71,7 +71,7 @@ function showProjectError() {
 }
 
 function renderProject(project) {
-  renderProjectSummary(project);
+  renderProjectHeaderDetails(project)(project);
   renderProjectData(project);
   configureProjectActions(project);
 }

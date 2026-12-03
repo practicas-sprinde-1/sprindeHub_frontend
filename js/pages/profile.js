@@ -8,26 +8,19 @@ import { createEditProfileModal } from "../features/profile-edit-modal.js";
 const MIN_PASSWORD_LENGTH = 10;
 
 const currentUser = await getProfile();
+const headerContainer = document.querySelector("#header-container");
+headerContainer.append(createHeader(currentUser.username, "./profile.html"));
 
-renderHeader(currentUser);
-renderUser(currentUser);
+renderUserDetails(currentUser);
+renderUserClients(currentUser.id);
 registerProfileActions(currentUser);
 
-function renderHeader(user) {
-  const headerContainer = document.querySelector("#header-container");
-  headerContainer.append(createHeader(user.username, "./profile.html"));
-
-  document.title = `${user.username} - Sprinde`;
-  document.querySelector("#user-title").textContent = user.email;
-}
-
-async function renderUser(user) {
+async function renderUserClients(userId) {
   const clientsList = document.querySelector("#user-list-clients");
   clientsList.replaceChildren();
 
-  const clients = await getClientsForUser(user.id);
+  const clients = await getClientsForUser(userId);
   renderClients(clientsList, clients);
-  renderUserDetails(user);
 }
 
 async function getClientsForUser(userId) {
@@ -55,9 +48,19 @@ function renderClients(clientsList, clients) {
 }
 
 function renderUserDetails(user) {
+  const profileLink = headerContainer.querySelector(".main-header-profile");
+  profileLink.textContent = user.username;
+  document.title = `${user.username} - Sprinde`;
+  document.querySelector("#user-title").textContent = user.email;
   document.querySelector("#user-email").textContent = user.email;
   document.querySelector("#user-name").textContent = user.username;
   document.querySelector("#user-role").textContent = user.role;
+}
+
+function updateProfile(savedUser) {
+  Object.assign(currentUser, savedUser);
+  sessionStorage.setItem("userInfo", JSON.stringify(currentUser));
+  renderUserDetails(currentUser);
 }
 
 function registerProfileActions(user) {
@@ -65,7 +68,7 @@ function registerProfileActions(user) {
   const editPasswordButton = document.querySelector(".button-edit-password");
 
   editProfileButton.addEventListener("click", () => {
-    openModal(() => createEditProfileModal(user, renderUser));
+    openModal(() => createEditProfileModal(user, updateProfile));
   });
 
   editPasswordButton.addEventListener("click", () => {
