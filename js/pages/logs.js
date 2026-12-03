@@ -9,6 +9,7 @@ import { getNoteById } from "../api/note.api.js";
 import { getProjectById } from "../api/project.api.js";
 import { getRepositoryById } from "../api/repository.api.js";
 import { getServiceById } from "../api/service.api.js";
+import { getTagById } from "../api/tag.api.js";
 import { getUsers } from "../api/user.api.js";
 import { createHeader } from "../components/header.js";
 import { createLogsFilterBar } from "../components/logs-filter-bar.js";
@@ -25,6 +26,7 @@ const ENTITY_LOADERS = {
   NOTE: getNoteById,
   REPOSITORY: getRepositoryById,
   SERVICE: getServiceById,
+  TAG: getTagById,
 };
 
 checkUserAccess();
@@ -92,7 +94,17 @@ function createEntityLink({ href, text }) {
   return link;
 }
 
-function getEntityLabel(entity) {
+function getEntityLabel(log, entity) {
+  if (entity === null) return "Entidad eliminada";
+  if (!entity) return `Detalle no disponible (#${log.affected_entity_id})`;
+
+  if (log.affected_entity === "TAG") {
+    const brand = entity.brand?.trim() ?? "";
+    const model = entity.model?.trim() ?? "";
+    const label = `${brand} ${model}`.trim();
+    return label || `Dispositivo #${log.affected_entity_id}`;
+  }
+
   if (entity.description) return entity.description;
   if (entity.url) return entity.url;
   return entity.name || "";
@@ -112,7 +124,8 @@ async function getLinksCell(log, entity) {
         }),
       );
     } else {
-      linksCell.textContent = "Proyecto eliminado";
+      linksCell.textContent =
+        project === null ? "Proyecto eliminado" : "Proyecto no disponible";
     }
   }
 
@@ -144,9 +157,7 @@ async function createLogRow(log) {
   const userCell = createCell(logUser?.username ?? "Usuario no disponible");
   const actionCell = createCell(log.action);
   const entityTypeCell = createCell(log.affected_entity);
-  const entityCell = createCell(
-    entity ? getEntityLabel(entity) : "Entidad eliminada",
-  );
+  const entityCell = createCell(getEntityLabel(log, entity));
   const dateCell = createCell(
     new Date(log.created_at).toLocaleString("es-ES").replaceAll("/", "-"),
   );
@@ -202,8 +213,8 @@ export async function findEntity(entityType, entityId) {
 
   try {
     return await loadEntity(entityId);
-  } catch {
-    return null;
+  } catch (error) {
+    return error?.status === 404 ? null : undefined;
   }
 }
 

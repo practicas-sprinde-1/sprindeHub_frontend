@@ -46,6 +46,7 @@ export function createLogsFilterBar(onFiltersChanged, users = []) {
     { value: "NOTE", label: "Nota" },
     { value: "REPOSITORY", label: "Repositorio" },
     { value: "SERVICE", label: "Servicio" },
+    { value: "TAG", label: "Dispositivo" },
   ]);
   filterBar.append(createFilterField("Entidad", entityTypeSelect));
 
