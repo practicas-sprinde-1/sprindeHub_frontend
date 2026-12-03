@@ -50,7 +50,7 @@ export async function createEditUserModal(user, refreshUsers) {
 }
 
 function createUserFormInputs(user) {
-  const roleSelect = createRoleSelect();
+  const roleSelect = createRoleSelect(user.role);
   const { field: statusField, select: statusSelect } = createUserStatusField(
     user.is_active,
   );
@@ -221,7 +221,7 @@ function getClientAccessChanges(clients, initialClientIds, selectedClientIds) {
   };
 }
 
-function createRoleSelect() {
+function createRoleSelect(currentRole) {
   const select = document.createElement("select");
   select.name = "role";
   select.id = "edit-user-role";
@@ -235,6 +235,13 @@ function createRoleSelect() {
   userOption.textContent = "USER";
 
   select.append(adminOption, userOption);
+  if (currentRole === "GUEST") {
+    const guestOption = document.createElement("option");
+    guestOption.value = "GUEST";
+    guestOption.textContent = "Invitado";
+    select.append(guestOption);
+  }
+
   return select;
 }
 
