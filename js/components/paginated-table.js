@@ -8,8 +8,10 @@ export function createPaginatedTable(options) {
   const nextPageButton = options.nextPageButton;
   const pageInformation = options.pageInformation;
 
+  searchInput.value = readSearchFromUrl();
+
   const tableState = {
-    search: "",
+    search: getNormalizedSearch(),
     currentPage: 1,
     pageSize: Number(recordsPerPageSelect.value),
     totalItems: null,
@@ -23,6 +25,21 @@ export function createPaginatedTable(options) {
 
   let latestRequestId = 0;
   let searchTimeout;
+
+  function readSearchFromUrl() {
+    return new URLSearchParams(window.location.search).get("search") ?? "";
+  }
+
+  function getNormalizedSearch() {
+    return searchInput.value.trim().toLowerCase();
+  }
+
+  function restoreSearchFromUrl() {
+    searchInput.value = readSearchFromUrl();
+    if (getNormalizedSearch() !== tableState.search) {
+      resetTable();
+    }
+  }
 
   function disablePaginationButtons() {
     previousPageButton.disabled = true;
@@ -142,7 +159,8 @@ export function createPaginatedTable(options) {
 
   function resetTable() {
     clearTimeout(searchTimeout);
-    tableState.search = searchInput.value.trim().toLowerCase();
+    updateSearchUrl();
+    tableState.search = getNormalizedSearch();
     tableState.currentPage = 1;
     tableState.totalItems = null;
     tableState.loadedItems = 0;
@@ -159,7 +177,22 @@ export function createPaginatedTable(options) {
     return resetTable();
   }
 
+  function updateSearchUrl() {
+    const url = new URL(window.location.href);
+    const search = searchInput.value.trim();
+    if (url.searchParams.get("search") === (search || null)) {
+      return;
+    }
+    if (search) {
+      url.searchParams.set("search", search);
+    } else {
+      url.searchParams.delete("search");
+    }
+    window.history.replaceState(window.history.state, "", url);
+  }
+
   function handleSearchInput() {
+    updateSearchUrl();
     clearTimeout(searchTimeout);
 
     // Ignora la petición anterior mientras espera a que el usuario termine de escribir.
@@ -192,6 +225,7 @@ export function createPaginatedTable(options) {
   }
 
   searchInput.addEventListener("input", handleSearchInput);
+  window.addEventListener("pageshow", restoreSearchFromUrl);
   recordsPerPageSelect.addEventListener("change", handlePageSizeChange);
   previousPageButton.addEventListener("click", showPreviousPage);
   nextPageButton.addEventListener("click", showNextPage);
