@@ -16,6 +16,7 @@ import { getCommandsByProjectId } from "../api/command.api.js";
 import { getLinksByProjectId } from "../api/link.api.js";
 import { getNotesByProjectId } from "../api/note.api.js";
 import { getProfile } from "../api/profile.api.js";
+import { HttpError } from "../utils/http-error.js";
 
 const DETAIL_CARD_SETTINGS = {
   commands: {
@@ -93,8 +94,15 @@ const projectsTable = createPaginatedTable({
 });
 
 registerEventListeners();
-await configureHeader();
-await loadProjects();
+try {
+  await configureHeader();
+  await loadProjects();
+} catch (error) {
+  const sessionExpired = error instanceof HttpError && error.status === 401;
+  if (!sessionExpired) {
+    throw error;
+  }
+}
 
 async function configureHeader() {
   const currentUser = await getProfile();

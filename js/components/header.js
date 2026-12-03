@@ -1,4 +1,4 @@
-import { expireSession } from "../api/methods.js";
+import { logout } from "../api/methods.js";
 
 const DARK_MODE_CLASS = "dark-mode";
 const THEME_STORAGE_KEY = "theme";
@@ -80,7 +80,7 @@ function createNavigationButtons(profileUrl) {
 
 function createLogoutButton() {
   const logoutButton = createButton("main-header-logout", "Salir");
-  logoutButton.addEventListener("click", expireSession);
+  logoutButton.addEventListener("click", logout);
 
   return logoutButton;
 }

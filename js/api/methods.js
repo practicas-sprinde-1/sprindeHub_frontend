@@ -173,12 +173,16 @@ export function requireCachedUser() {
   return cachedUser;
 }
 
-export function expireSession() {
+export function logout() {
   sessionStorage.removeItem("accessToken");
   sessionStorage.removeItem("refreshToken");
   sessionStorage.removeItem("userInfo");
   window.location.replace(LOGIN_URL);
-  throw Object.assign(new Error(EXPIRED_SESSION_ERROR_MESSAGE), { status: 401 });
+}
+
+function expireSession() {
+  logout();
+  throw new HttpError(EXPIRED_SESSION_ERROR_MESSAGE, 401);
 }
 
 async function getResponseError(response, defaultMessage) {
