@@ -209,6 +209,18 @@ function getErrorMessage(detail, defaultMessage) {
   }
 
   if (Array.isArray(detail)) {
+    const addressMessages = [];
+    for (const error of detail) {
+      const field = error?.loc?.[1];
+      const isAddressField = field === "mac" || field === "ip";
+      if (isAddressField && error.loc[0] === "body" && error.msg) {
+        addressMessages.push(error.msg);
+      }
+    }
+
+    if (addressMessages.length > 0) {
+      return addressMessages.join(" ");
+    }
     return translateErrorMessage(detail[0]?.msg) || defaultMessage;
   }
 
