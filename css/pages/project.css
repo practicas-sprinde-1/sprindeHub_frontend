@@ -31,7 +31,7 @@
   outline-offset: 3px;
 }
 
-#project-detail {
+#project-detail:not([hidden]) {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 20px;
@@ -117,7 +117,7 @@
   color: var(--test);
 }
 
-.project-actions {
+.project-actions:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;

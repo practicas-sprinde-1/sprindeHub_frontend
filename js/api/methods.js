@@ -1,3 +1,4 @@
+import { HttpError } from "../utils/http-error.js";
 import { refreshAccessToken } from "./auth.api.js";
 import { API_BASE_URL } from "./config.js";
 
@@ -108,7 +109,7 @@ async function getJson(url, errorMessage) {
   });
 
   if (response.status === 403) {
-    throw new Error(FORBIDDEN_ERROR_MESSAGE);
+    throw new HttpError(FORBIDDEN_ERROR_MESSAGE, 403);
   }
 
   await checkResponse(response, errorMessage);
@@ -168,7 +169,7 @@ export function expireSession() {
   sessionStorage.removeItem("accessToken");
   sessionStorage.removeItem("refreshToken");
   window.location.replace(LOGIN_URL);
-  throw new Error(EXPIRED_SESSION_ERROR_MESSAGE);
+  throw Object.assign(new Error(EXPIRED_SESSION_ERROR_MESSAGE), { status: 401 });
 }
 
 async function getResponseError(response, defaultMessage) {

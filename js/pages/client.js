@@ -10,50 +10,61 @@ import {
 import { getProjectByClientId } from "../api/project.api.js";
 import { getTagsByClientId } from "../api/tag.api.js";
 import { showNotification } from "../components/notifications.js";
+import { renderDetailError } from "../utils/render-detail-error.js";
 import {
   configureClientBackupActions,
   showCreatedClientBackupNotice,
 } from "../features/client-backup.js";
 
-const CLIENT_ERROR_MESSAGE =
-  "Ha ocurrido algún error con este cliente. Inténtelo de nuevo más tarde";
-
 const storedUser = sessionStorage.getItem("userInfo");
 const currentUser = storedUser ? JSON.parse(storedUser) : undefined;
 
-document
-  .querySelector("#header-container")
-  .append(createHeader(currentUser.username, "./profile.html"));
+if (currentUser) {
+  document
+    .querySelector("#header-container")
+    .append(createHeader(currentUser.username, "./profile.html"));
+}
 
 const clientDetail = document.querySelector("#client-detail");
 const clientError = document.querySelector("#client-error");
+const clientActions = document.querySelector(".client-actions");
 const clientId = Number(new URLSearchParams(window.location.search).get("id"));
-const client = await getClientById(clientId);
 
-if (isValidClient(clientId, client)) {
-  renderClient(client);
-  clientDetail.hidden = false;
-  showCreatedClientBackupNotice(client.id);
-} else {
-  showClientError();
-}
+await loadClientDetail();
 
-function isValidClient(id, clientData) {
-  const isIdAnInteger = Number.isInteger(id);
-  const isIdPositive = id >= 1;
-  const hasClientData = clientData !== null && clientData !== undefined;
+async function loadClientDetail() {
+  if (!Number.isInteger(clientId) || clientId < 1) {
+    renderDetailError(clientError, 404);
+    return;
+  }
 
-  return isIdAnInteger && isIdPositive && hasClientData;
-}
+  let client;
+  try {
+    client = await getClientById(clientId);
+  } catch (error) {
+    renderDetailError(clientError, error.status);
+    return;
+  }
+  if (!client) {
+    renderDetailError(clientError, 404);
+    return;
+  }
 
-function showClientError() {
-  clientError.hidden = false;
-  clientError.textContent = CLIENT_ERROR_MESSAGE;
+  try {
+    clientDetail.hidden = false;
+    await renderClient(client);
+    clientActions.hidden = false;
+    showCreatedClientBackupNotice(client.id);
+  } catch (error) {
+    clientDetail.hidden = true;
+    clientActions.hidden = true;
+    renderDetailError(clientError, error.status === 401 ? 401 : undefined);
+  }
 }
 
 async function renderClient(clientData) {
   renderClientInformation(clientData);
-  configureClientBackupActions(clientData, currentUser.role, () =>
+  configureClientBackupActions(clientData, currentUser?.role, () =>
     reloadClient(clientData.id),
   );
   const assignedProjects = await loadAndRenderProjects(clientData.id);

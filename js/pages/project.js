@@ -2,6 +2,7 @@ import { createHeader } from "../components/header.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
 import { renderCommands } from "../utils/render-commands.js";
 import { renderDocumentationLinks } from "../utils/render-documentation-links.js";
+import { renderDetailError } from "../utils/render-detail-error.js";
 import { renderNotes } from "../utils/render-notes.js";
 import { createEditModalProject } from "../features/project-edit-modal.js";
 import {
@@ -12,25 +13,44 @@ import {
 } from "../api/project.api.js";
 import { showNotification } from "../components/notifications.js";
 
-start();
+await start();
 
 async function start() {
-  const projectId = getProjectIdFromUrl();
-  const project = await getProjectById(projectId);
   renderHeader();
 
-  if (!isValidProject(projectId, project)) {
-    showProjectError();
+  const projectId = getProjectIdFromUrl();
+  const notice = document.querySelector("#project-error");
+  if (!Number.isInteger(projectId) || projectId < 1) {
+    renderDetailError(notice, 404);
     return;
   }
 
-  renderProject(project);
+  let project;
+  try {
+    project = await getProjectById(projectId);
+  } catch (error) {
+    renderDetailError(notice, error.status);
+    return;
+  }
+  if (!project) {
+    renderDetailError(notice, 404);
+    return;
+  }
+
+  try {
+    renderProject(project);
+  } catch {
+    renderDetailError(notice);
+    return;
+  }
   document.querySelector("#project-detail").hidden = false;
+  document.querySelector(".project-actions").hidden = false;
 }
 
 function renderHeader() {
   const storedUser = sessionStorage.getItem("userInfo");
   const user = storedUser ? JSON.parse(storedUser) : undefined;
+  if (!user) return;
 
   document
     .querySelector("#header-container")
@@ -59,19 +79,8 @@ function getProjectIdFromUrl() {
   return Number(searchParams.get("id"));
 }
 
-function isValidProject(projectId, project) {
-  return Number.isInteger(projectId) && projectId >= 1 && Boolean(project);
-}
-
-function showProjectError() {
-  const errorMessage = document.querySelector("#project-error");
-  errorMessage.hidden = false;
-  errorMessage.textContent =
-    "Ha ocurrido algún error con este proyecto. Inténtelo de nuevo más tarde";
-}
-
 function renderProject(project) {
-  renderProjectHeaderDetails(project)(project);
+  renderProjectHeaderDetails(project);
   renderProjectData(project);
   configureProjectActions(project);
 }
