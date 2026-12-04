@@ -163,10 +163,12 @@ function createRoleSelect() {
   roleSelect.name = "role";
   roleSelect.id = "new-user-role";
 
-  const adminOption = createSelectOption("ADMIN");
+  const guestOption = createSelectOption("GUEST");
   const userOption = createSelectOption("USER");
+  const adminOption = createSelectOption("ADMIN");
 
-  roleSelect.append(adminOption, userOption);
+  roleSelect.append(guestOption, userOption, adminOption);
+  roleSelect.value = guestOption.value;
   return roleSelect;
 }
 
