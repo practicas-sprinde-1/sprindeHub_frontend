@@ -36,6 +36,11 @@
   line-height: 1.5;
 }
 
+.user-modal .edit-user-conflict {
+  color: var(--test);
+  font-size: 14px;
+}
+
 .user-modal-field,
 .edit-user-field {
   display: grid;

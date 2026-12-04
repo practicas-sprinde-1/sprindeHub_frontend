@@ -130,7 +130,8 @@ function getCollectionData(form, collectionName) {
     const itemData = {};
 
     fields.forEach((field) => {
-      itemData[field.dataset.field] = field.value.trim();
+      const name = field.dataset.field;
+      itemData[name] = name === "instruction" ? field.value : field.value.trim();
     });
 
     return itemData;

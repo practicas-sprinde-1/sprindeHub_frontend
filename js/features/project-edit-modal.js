@@ -366,22 +366,35 @@ function createCommandSection(commands, projectId) {
       instruction: "",
     }),
     createItem: setCommand,
-    updateItem: modifyCommand,
+    updateItem: (_command, id, changes) => {
+      if (changes.name !== undefined || changes.instruction !== undefined) {
+        return modifyCommand(changes, id);
+      }
+    },
     deleteItem: deleteCommand,
     createEditorSections: (command) => {
       const name = createInput("text", command.name, "", "Nombre del comando");
-      const instruction = createInput(
-        "text",
-        command.instruction,
-        "",
-        "Instrucción",
-      );
+      const instruction = document.createElement("textarea");
+      instruction.value = command.instruction;
+      instruction.placeholder = "Instrucción";
+      instruction.rows = 4;
+      const initialInstruction = instruction.value;
+
       return {
         inputElements: [name, instruction],
-        getChanges: () => ({
-          name: name.value.trim(),
-          instruction: instruction.value.trim(),
-        }),
+        getChanges: () => {
+          const changes = {};
+          const newName = name.value.trim();
+          const newInstruction = instruction.value;
+
+          if (newName !== command.name) {
+            changes.name = newName;
+          }
+          if (newInstruction !== initialInstruction) {
+            changes.instruction = newInstruction.trim() ? newInstruction : "";
+          }
+          return changes;
+        },
       };
     },
     createReadContent: (command) =>
@@ -510,10 +523,9 @@ function renderItemEditor(listItem, item, editableSection, isNew = false) {
 
   saveButton.addEventListener("click", async () => {
     await saveListItem(async () => {
-      const updatedItem = { ...item, ...getChanges() };
       const savedItem = await updateListItem(
         item,
-        updatedItem,
+        getChanges(),
         editableSection,
         isNew,
       );
@@ -539,14 +551,15 @@ function renderItemReadView(listItem, item, editableSection) {
   );
 }
 
-async function updateListItem(item, updatedItem, editableSection, isNew) {
+async function updateListItem(item, changes, editableSection, isNew) {
+  const updatedItem = { ...item, ...changes };
   if (isNew) {
     const createdItem = await editableSection.createItem(updatedItem);
     editableSection.list.push(createdItem);
     return createdItem;
   }
 
-  await editableSection.updateItem(updatedItem, updatedItem.id);
+  await editableSection.updateItem(updatedItem, item.id, changes);
   Object.assign(item, updatedItem);
   return item;
 }
