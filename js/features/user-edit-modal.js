@@ -1,10 +1,6 @@
 import { getLightClients } from "../api/client.api.js";
 import { modifyUser } from "../api/user.api.js";
-import {
-  assignUserToClient,
-  getRelationshipByUser,
-  revokeClientAccess,
-} from "../api/user_client.api.js";
+import { getRelationshipByUser } from "../api/user_client.api.js";
 import { createCheckboxListManager } from "../components/checkbox-list-manager.js";
 import { showNotification } from "../components/notifications.js";
 
@@ -29,7 +25,6 @@ export async function createEditUserModal(user, refreshUsers) {
       refreshUsers,
       overlay,
       formInputs,
-      clients,
       initialClientIds,
       clientAccessList,
     });
@@ -121,7 +116,6 @@ async function saveUserChanges({
   refreshUsers,
   overlay,
   formInputs,
-  clients,
   initialClientIds,
   clientAccessList,
 }) {
@@ -133,13 +127,22 @@ async function saveUserChanges({
       return;
     }
 
-    await saveUserAndClients({
-      userId: user.id,
-      userChanges,
-      clients,
-      initialClientIds,
-      selectedClientIds: clientAccessList.getSelectedClientIds(),
-    });
+    const selectedClientIds = clientAccessList.getSelectedClientIds();
+    const addedClientIds = selectedClientIds.filter(
+      (clientId) => !initialClientIds.includes(clientId),
+    );
+    const removedClientIds = initialClientIds.filter(
+      (clientId) => !selectedClientIds.includes(clientId),
+    );
+
+    await modifyUser(
+      {
+        ...userChanges,
+        add_client_ids: addedClientIds,
+        remove_client_ids: removedClientIds,
+      },
+      user.id,
+    );
 
     refreshUsers();
     overlay.remove();
@@ -182,61 +185,6 @@ function getUserChanges({
     username,
     role: roleSelect.value,
     is_active: statusSelect.value === "true",
-  };
-}
-
-async function saveUserAndClients({
-  userId,
-  userChanges,
-  clients,
-  initialClientIds,
-  selectedClientIds,
-}) {
-  await modifyUser(userChanges, userId);
-  await updateClientAccess(
-    userId,
-    clients,
-    initialClientIds,
-    selectedClientIds,
-  );
-}
-
-async function updateClientAccess(
-  userId,
-  clients,
-  initialClientIds,
-  selectedClientIds,
-) {
-  const { addedClients, removedClients } = getClientAccessChanges(
-    clients,
-    initialClientIds,
-    selectedClientIds,
-  );
-
-  for (const client of addedClients) {
-    await assignUserToClient({ client_id: client.id }, userId);
-  }
-
-  for (const client of removedClients) {
-    await revokeClientAccess(userId, client.id);
-  }
-}
-
-function getClientAccessChanges(clients, initialClientIds, selectedClientIds) {
-  const addedClientIds = selectedClientIds.filter(
-    (clientId) => !initialClientIds.includes(clientId),
-  );
-  const removedClientIds = initialClientIds.filter(
-    (clientId) => !selectedClientIds.includes(clientId),
-  );
-
-  return {
-    addedClients: clients.filter((client) =>
-      addedClientIds.includes(client.id),
-    ),
-    removedClients: clients.filter((client) =>
-      removedClientIds.includes(client.id),
-    ),
   };
 }
 
