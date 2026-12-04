@@ -1,4 +1,4 @@
-import { getClientById } from "../api/client.api.js";
+import { getClientById, getClients } from "../api/client.api.js";
 import { getProfile, modifyPassword } from "../api/profile.api.js";
 import { getRelationshipByUser } from "../api/user_client.api.js";
 import { createHeader } from "../components/header.js";
@@ -12,24 +12,53 @@ const headerContainer = document.querySelector("#header-container");
 headerContainer.append(createHeader(currentUser, "./profile.html"));
 
 renderUserDetails(currentUser);
-renderUserClients(currentUser.id);
+renderUserClients(currentUser);
 registerProfileActions(currentUser);
 
-async function renderUserClients(userId) {
+async function renderUserClients(user) {
   const clientsList = document.querySelector("#user-list-clients");
   clientsList.replaceChildren();
 
-  const clients = await getClientsForUser(userId);
-  renderClients(clientsList, clients);
+  try {
+    const clients = await getClientsForUser(user);
+    renderClients(clientsList, clients);
+  } catch {
+    showNotification({
+      type: "error",
+      title: "No se han podido cargar los clientes",
+      message: "Recarga la página para volver a intentarlo.",
+    });
+  }
 }
 
-async function getClientsForUser(userId) {
-  const relationships = await getRelationshipByUser(userId);
+async function getClientsForUser(user) {
+  if (user.role === "GUEST") {
+    return getGuestClients();
+  }
+
+  const relationships = await getRelationshipByUser(user.id);
   const clients = [];
 
   for (const relationship of relationships) {
     const client = await getClientById(relationship.client_id);
     clients.push(client);
+  }
+
+  return clients;
+}
+
+async function getGuestClients() {
+  const clients = [];
+
+  for (const entity of ["clients", "clients/archived"]) {
+    let offset = 0;
+    let total;
+    do {
+      const page = await getClients(entity, 100, offset);
+      clients.push(...page.items);
+      offset += page.limit;
+      total = page.total;
+    } while (offset < total);
   }
 
   return clients;
