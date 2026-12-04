@@ -12,6 +12,7 @@ const ACCEPT_JSON_HEADERS = {
 
 const FORBIDDEN_ERROR_MESSAGE = "No has podido acceder a estos archivos";
 const EXPIRED_SESSION_ERROR_MESSAGE = "La sesión ha caducado";
+const DISABLED_ACCOUNT_MESSAGE = "La cuenta está desactivada.";
 const LOGIN_URL = "/pages/login.html";
 
 export async function getData(url, errorMessage, options) {
@@ -137,19 +138,27 @@ async function checkResponse(response, errorMessage) {
 export async function requestWithToken(url, options) {
   let response = await makeRequest(url, options);
 
-  if (response.status !== 401) {
-    return response;
-  }
-
-  try {
-    await refreshAccessToken();
-    response = await makeRequest(url, options);
-  } catch {
-    expireSession();
-  }
-
   if (response.status === 401) {
-    expireSession();
+    try {
+      await refreshAccessToken();
+      response = await makeRequest(url, options);
+    } catch (error) {
+      if (error.status === 403 && error.detail === "Este usuario está desactivado.") {
+        expireSession(DISABLED_ACCOUNT_MESSAGE);
+      }
+      expireSession();
+    }
+
+    if (response.status === 401) {
+      expireSession();
+    }
+  }
+
+  if (response.status === 403) {
+    const data = await getJsonData(response.clone());
+    if (data?.detail === DISABLED_ACCOUNT_MESSAGE) {
+      expireSession(DISABLED_ACCOUNT_MESSAGE);
+    }
   }
 
   return response;
@@ -181,9 +190,12 @@ export function logout() {
   window.location.replace(LOGIN_URL);
 }
 
-function expireSession() {
+function expireSession(loginMessage) {
+  if (loginMessage) {
+    sessionStorage.setItem("loginMessage", loginMessage);
+  }
   logout();
-  throw new HttpError(EXPIRED_SESSION_ERROR_MESSAGE, 401);
+  throw new HttpError(loginMessage ?? EXPIRED_SESSION_ERROR_MESSAGE, 401);
 }
 
 async function getResponseError(response, defaultMessage) {

@@ -3,6 +3,9 @@ import { login } from "../api/auth.api.js";
 const loginForm = document.querySelector("#login-form");
 const loginMessage = document.querySelector("#login-message");
 
+loginMessage.textContent = sessionStorage.getItem("loginMessage") ?? "";
+sessionStorage.removeItem("loginMessage");
+
 loginForm.addEventListener("submit", handleLoginSubmit);
 
 async function handleLoginSubmit(event) {

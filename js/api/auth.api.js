@@ -81,6 +81,7 @@ async function getResponseError(response, defaultMessage) {
   }
 
   const responseError = new Error(message);
+  responseError.detail = data?.detail;
   responseError.statusCode = null;
 
   if (data) {
