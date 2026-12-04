@@ -14,6 +14,7 @@ import { deleteLink, modifyLink, setLink } from "../api/link.api.js";
 import { deleteNote, modifyNote, setNote } from "../api/note.api.js";
 import {
   archiveProject,
+  getProjectById,
   modifyProject,
   restoreProject,
 } from "../api/project.api.js";
@@ -56,23 +57,8 @@ export async function createEditModalProject(project, onSaveSuccess) {
 
   const closeModal = async () => {
     overlay.remove();
-
-    const hasSavedChanges =
-      projectForm.hasSavedChanges ||
-      projectSections.some((section) => section.hasSavedChanges);
-    if (!hasSavedChanges) {
-      return;
-    }
-
-    try {
-      await onSaveSuccess(project);
-    } catch (error) {
-      showNotification({
-        type: "error",
-        title: "No se ha podido actualizar el proyecto",
-        message: error.message,
-        duration: SAVE_ERROR_DURATION,
-      });
+    if (projectSections.some((section) => section.hasSavedChanges)) {
+      await refreshProjectView(project, onSaveSuccess);
     }
   };
 
@@ -82,13 +68,21 @@ export async function createEditModalProject(project, onSaveSuccess) {
   const closeButton = createButton("×", "modal-close-button");
   closeButton.addEventListener("click", closeModal);
 
-  const saveButton = createButton("Guardar", "modal-save-button");
-  saveButton.addEventListener("click", async () => {
-    await saveProject(project, projectForm, clients, onSaveSuccess, overlay);
-  });
-
   const cancelButton = createButton("Cancelar", "modal-cancel-button");
   cancelButton.addEventListener("click", closeModal);
+
+  const saveButton = createButton("Guardar", "modal-save-button");
+  const buttons = [saveButton, closeButton, cancelButton];
+  saveButton.addEventListener("click", async () => {
+    if (saveButton.disabled) return;
+
+    for (const button of buttons) button.disabled = true;
+    try {
+      await saveProject(project, projectForm, clients, onSaveSuccess, overlay);
+    } finally {
+      for (const button of buttons) button.disabled = false;
+    }
+  });
 
   const modalActions = createElement("div", "modal-actions");
   modalActions.append(saveButton, cancelButton);
@@ -108,78 +102,85 @@ export async function createEditModalProject(project, onSaveSuccess) {
   return overlay;
 }
 
-async function saveProject(
-  project,
-  projectForm,
-  clients,
-  onSaveSuccess,
-  overlay,
-) {
+async function saveProject(project, form, clients, onSaveSuccess, overlay) {
+  const name = form.name.value.trim();
+  if (!name) {
+    form.name.setCustomValidity("El campo no debe estar vacío");
+    form.name.reportValidity();
+    return;
+  }
+
+  const isActive = form.status.value === "true";
+  const previousClientId = project.client_id;
+  const clientId = form.client.value ? Number(form.client.value) : null;
+  const changes = { name, description: form.description.value.trim() };
+  // El cliente archivado puede conservarse si no cambia la asignación.
+  if (clientId !== previousClientId) changes.client_id = clientId;
+
+  let dataSaved = false;
   try {
-    await updateProjectChanges(project, projectForm, clients);
-    await onSaveSuccess(project);
+    Object.assign(project, await modifyProject(changes, project.id));
+    dataSaved = true;
+    if (project.client_id !== previousClientId) {
+      project.client =
+        clients.find((client) => client.id === project.client_id) ?? null;
+    }
+
+    if (project.is_active !== isActive) {
+      const saved = isActive
+        ? await restoreProject(project.id)
+        : await archiveProject(project.id);
+      project.is_active = saved.is_active;
+    }
+  } catch (error) {
+    if (!dataSaved) {
+      showNotification({
+        type: "error",
+        title: "No se ha podido modificar el proyecto",
+        message: error.message,
+        duration: SAVE_ERROR_DURATION,
+      });
+      return;
+    }
+
     overlay.remove();
     showNotification({
-      type: "success",
-      title: "Proyecto modificado",
-      message: "Los cambios se han guardado correctamente.",
+      type: "warning",
+      title: "Proyecto guardado parcialmente",
+      message: `Los datos se guardaron, pero no se pudo confirmar el cambio de estado. ${error.message}`,
+      duration: SAVE_ERROR_DURATION,
     });
-  } catch (error) {
+    await refreshProjectView(project, onSaveSuccess, true);
+    return;
+  }
+
+  overlay.remove();
+  showNotification({
+    type: "success",
+    title: "Proyecto modificado",
+    message: "Los cambios se han guardado correctamente.",
+  });
+  await refreshProjectView(project, onSaveSuccess);
+}
+
+async function refreshProjectView(project, onSaveSuccess, reload = false) {
+  try {
+    if (reload) Object.assign(project, await getProjectById(project.id));
+    await onSaveSuccess(project);
+  } catch {
     showNotification({
       type: "error",
-      title: "No se ha podido modificar el proyecto",
-      message: error.message,
+      title: "No se ha podido actualizar la vista del proyecto",
+      message: "Recarga la página para consultar el estado guardado.",
       duration: SAVE_ERROR_DURATION,
     });
   }
 }
 
-async function updateProjectChanges(project, projectForm, clients) {
-  const selectedClientValue = projectForm.client.value;
-  const selectedClientId =
-    selectedClientValue === "" ? null : Number(selectedClientValue);
-  const hasClientChanged = selectedClientId !== project.client_id;
-  const projectChanges = {
-    name: projectForm.name.value.trim(),
-    description: projectForm.description.value.trim(),
-  };
-
-  // La API solo admite clientes activos al cambiar la asignación.
-  if (hasClientChanged) {
-    projectChanges.client_id = selectedClientId;
-  }
-
-  await updateProjectStatus(project, projectForm);
-  await modifyProject(projectChanges, project.id);
-  Object.assign(project, projectChanges);
-  projectForm.hasSavedChanges = true;
-
-  if (!hasClientChanged) {
-    return;
-  }
-
-  project.client = clients.find((client) => client.id === selectedClientId) ?? null;
-}
-
-async function updateProjectStatus(project, projectForm) {
-  const isActive = projectForm.status.value === "true";
-  if (project.is_active === isActive) {
-    return;
-  }
-
-  if (isActive) {
-    await restoreProject(project.id);
-  } else {
-    await archiveProject(project.id);
-  }
-
-  project.is_active = isActive;
-  // El estado se guarda antes de enviar los demás campos del formulario.
-  projectForm.hasSavedChanges = true;
-}
-
 function createProjectForm(project, clients) {
   const name = createInput("text", project.name, "name");
+  name.required = true;
+  name.addEventListener("input", () => name.setCustomValidity(""));
   const description = createInput(
     "text",
     project.description,
@@ -214,7 +215,7 @@ function createProjectForm(project, clients) {
     "is_active",
   );
 
-  return { name, description, client, status, hasSavedChanges: false };
+  return { name, description, client, status };
 }
 
 function createProjectField(labelText, inputElement) {
