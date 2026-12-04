@@ -1,6 +1,8 @@
 import { setUser } from "../api/user.api.js";
 import { showNotification } from "../components/notifications.js";
 
+const USERNAME_MAX_LENGTH = 64;
+
 export function createNewUserModal(refreshUsers) {
   const overlay = document.createElement("div");
   overlay.classList.add("modal-overlay");
@@ -46,6 +48,7 @@ function createUserForm() {
     type: "text",
     name: "username",
   });
+  usernameInput.addEventListener("input", () => usernameInput.setCustomValidity(""));
   const passwordInput = createRequiredInput({
     type: "password",
     name: "password",
@@ -94,6 +97,15 @@ async function submitNewUser({
   closeModal,
 }) {
   const newUser = readNewUserForm(formInputs);
+
+  if ([...newUser.username].length > USERNAME_MAX_LENGTH) {
+    const { usernameInput } = formInputs;
+    usernameInput.setCustomValidity(
+      `El nombre de usuario admite hasta ${USERNAME_MAX_LENGTH} caracteres.`,
+    );
+    usernameInput.reportValidity();
+    return;
+  }
 
   if (!validateNewUser(newUser, formInputs.passwordInput)) {
     return;
