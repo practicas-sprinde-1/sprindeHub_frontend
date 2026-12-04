@@ -124,30 +124,6 @@ function loadClientsPage({ limit, offset, search, filters }) {
   return getClients("clients", limit, offset, search);
 }
 
-async function loadAssignedClientProjects(clientId) {
-  const firstProjectsPage = await getProjectByClientId(clientId, 100);
-  if (Array.isArray(firstProjectsPage)) {
-    return firstProjectsPage;
-  }
-
-  const assignedProjects = [...firstProjectsPage.items];
-  const projectsPerPage = firstProjectsPage.limit;
-  let nextProjectOffset = projectsPerPage;
-
-  // El editor necesita todas las asignaciones para marcar sus casillas.
-  while (nextProjectOffset < firstProjectsPage.total) {
-    const nextProjectsPage = await getProjectByClientId(
-      clientId,
-      projectsPerPage,
-      nextProjectOffset,
-    );
-    assignedProjects.push(...nextProjectsPage.items);
-    nextProjectOffset += projectsPerPage;
-  }
-
-  return assignedProjects;
-}
-
 function showTableStatus(message) {
   tableStatusMessage.textContent = message;
   tableStatusMessage.hidden = !message;
@@ -288,15 +264,10 @@ async function openEditClientModal() {
   updateClientActionButtons();
 
   try {
-    const assignedProjects = await loadAssignedClientProjects(clientToEdit.id);
     // La copia conserva los datos de la fila si falla el guardado.
     const editableClient = { ...clientToEdit };
     // La recarga conserva la página aunque el modal devuelva el cliente guardado.
-    const editModal = await createEditModalClient(
-      editableClient,
-      loadClients,
-      assignedProjects,
-    );
+    const editModal = await createEditModalClient(editableClient, loadClients);
 
     // Si cambió la selección durante la espera, el formulario ya no corresponde a la fila actual.
     if (selectedClient !== clientToEdit) {

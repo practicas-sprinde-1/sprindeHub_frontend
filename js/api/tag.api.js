@@ -27,6 +27,14 @@ export async function getTagsByClientId(clientId, limit = 100, offset = 0) {
   );
 }
 
+export async function getClientTagsPage(clientId, page) {
+  const pageSize = 20;
+  const offset = (page - 1) * pageSize;
+  // La API no devuelve el total. Un registro extra indica si hay otra página.
+  const tags = await getTagsByClientId(clientId, pageSize + 1, offset);
+  return { items: tags.slice(0, pageSize), hasMore: tags.length > pageSize };
+}
+
 export async function getTagById(id) {
   return getData(
     `${API_BASE_URL}/tags/${id}`,

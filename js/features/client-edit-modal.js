@@ -4,10 +4,14 @@ import {
   restoreClient,
 } from "../api/client.api.js";
 import { getProfile } from "../api/profile.api.js";
-import { getLightProjects, modifyProject } from "../api/project.api.js";
+import {
+  getLightProjects,
+  getProjectByClientId,
+  modifyProject,
+} from "../api/project.api.js";
 import {
   deleteTag,
-  getTagsByClientId,
+  getClientTagsPage,
   modifyTag,
   setTag,
 } from "../api/tag.api.js";
@@ -16,6 +20,7 @@ import {
   revokeClientAccess,
 } from "../api/user_client.api.js";
 import { createCheckboxListManager } from "../components/checkbox-list-manager.js";
+import { createPaginatedList } from "../components/paginated-list.js";
 import {
   createTagEditorFields,
   getTagChanges,
@@ -25,11 +30,7 @@ import { showNotification } from "../components/notifications.js";
 const SAVE_ERROR_DURATION = 7000;
 let inputId = 0;
 
-export async function createEditModalClient(
-  client,
-  onSaveSuccess,
-  assignedProjects = [],
-) {
+export async function createEditModalClient(client, onSaveSuccess) {
   const overlay = document.createElement("div");
   overlay.classList.add("modal-overlay");
 
@@ -56,10 +57,11 @@ export async function createEditModalClient(
   closeButton.addEventListener("click", closeModal);
   const clientForm = createClientForm(client);
 
-  const availableProjects = await getLightProjects("projects");
-  const tags = await getTagsByClientId(client.id, 100, 0);
-
-  const tagsSection = createTagsSection(tags, client.id);
+  const [availableProjects, assignedProjects] = await Promise.all([
+    getLightProjects("projects"),
+    loadAssignedClientProjects(client.id),
+  ]);
+  const tagsSection = createTagsSection(client.id);
   const initialProjectIds = assignedProjects.map((project) => project.id);
   const projectSelection = createProjectSelection(
     availableProjects,
@@ -105,7 +107,21 @@ export async function createEditModalClient(
   modal.append(closeButton, title, layout, modalActions.element);
 
   overlay.append(modal);
+  await tagsSection.load();
   return overlay;
+}
+
+async function loadAssignedClientProjects(clientId) {
+  const firstPage = await getProjectByClientId(clientId, 100);
+  if (Array.isArray(firstPage)) return firstPage;
+
+  const projects = [...firstPage.items];
+  const pageSize = firstPage.limit;
+  for (let offset = pageSize; offset < firstPage.total; offset += pageSize) {
+    const page = await getProjectByClientId(clientId, pageSize, offset);
+    projects.push(...page.items);
+  }
+  return projects;
 }
 
 function createModalTitle(clientName) {
@@ -141,7 +157,7 @@ function createClientDataSection(clientFields) {
   return section;
 }
 
-function createTagsSection(tags, clientId) {
+function createTagsSection(clientId) {
   const section = document.createElement("section");
   section.classList.add("client-tag-section");
   const title = document.createElement("h2");
@@ -150,14 +166,52 @@ function createTagsSection(tags, clientId) {
   description.classList.add("client-tag-description");
   description.textContent = "Los dispositivos se guardan de forma individual.";
   const list = document.createElement("ul");
+  const status = document.createElement("p");
+  status.classList.add("client-tag-description");
   const addButton = createButton("Añadir dispositivo", "modal-add-button");
 
   const tagsSection = {
     element: section,
-    tags,
     clientId,
     hasSavedChanges: false,
+    load: () => pagination.load(),
+    updatePagination,
   };
+
+  let needsRefresh = false;
+  section.append(title, description, list, status, addButton);
+  const pagination = createPaginatedList({
+    list,
+    status,
+    label: "Páginas de dispositivos del editor",
+    loadPage: (page) => getClientTagsPage(clientId, page),
+    createItem: (tag) => {
+      const listItem = document.createElement("li");
+      renderTagReadView(listItem, tag, tagsSection);
+      return listItem;
+    },
+    emptyMessage: "Este cliente no tiene dispositivos asociados.",
+    errorMessage: "No se han podido cargar los dispositivos del cliente.",
+    canNavigate,
+    onLoadingChange: (isLoading) => {
+      addButton.disabled = isLoading;
+      list.inert = isLoading;
+    },
+  });
+
+  function canNavigate() {
+    return !list.querySelector(".client-tag-editor, [data-deleting]");
+  }
+
+  function updatePagination(refresh = false) {
+    if (refresh) needsRefresh = true;
+    pagination.updateButtons();
+    // Espera a que se cierren las otras ediciones antes de cambiar las filas.
+    if (needsRefresh && canNavigate()) {
+      needsRefresh = false;
+      pagination.load();
+    }
+  }
 
   addButton.addEventListener("click", () => {
     const listItem = document.createElement("li");
@@ -165,13 +219,6 @@ function createTagsSection(tags, clientId) {
     renderTagEditor(listItem, {}, tagsSection, true);
   });
 
-  for (const tag of tags) {
-    const listItem = document.createElement("li");
-    renderTagReadView(listItem, tag, tagsSection);
-    list.append(listItem);
-  }
-
-  section.append(title, description, list, addButton);
   return tagsSection;
 }
 
@@ -206,14 +253,12 @@ function createTagDeleteButton(listItem, tag, tagsSection, editButton) {
     editButton.disabled = true;
     deleteButton.disabled = true;
     deleteButton.textContent = "Eliminando...";
+    tagsSection.updatePagination();
     try {
       await deleteTag(tag.id);
-      const tagIndex = tagsSection.tags.indexOf(tag);
-      if (tagIndex !== -1) {
-        tagsSection.tags.splice(tagIndex, 1);
-      }
       tagsSection.hasSavedChanges = true;
       listItem.remove();
+      tagsSection.updatePagination(true);
     } catch (error) {
       showNotification({
         type: "error",
@@ -226,6 +271,7 @@ function createTagDeleteButton(listItem, tag, tagsSection, editButton) {
       editButton.disabled = false;
       deleteButton.disabled = false;
       deleteButton.textContent = "Eliminar";
+      tagsSection.updatePagination();
     }
   });
   return deleteButton;
@@ -250,6 +296,7 @@ function renderTagEditor(listItem, tag, tagsSection, isNew = false) {
     } else {
       renderTagReadView(listItem, tag, tagsSection);
     }
+    tagsSection.updatePagination();
   });
 
   form.addEventListener("submit", async (event) => {
@@ -260,6 +307,7 @@ function renderTagEditor(listItem, tag, tagsSection, isNew = false) {
   fields.append(saveButton, cancelButton);
   form.append(fields);
   listItem.replaceChildren(form);
+  tagsSection.updatePagination();
 }
 
 async function saveTag(
@@ -283,6 +331,14 @@ async function saveTag(
     );
     tagsSection.hasSavedChanges = true;
     renderTagReadView(listItem, savedTag, tagsSection);
+    if (isNew) {
+      showNotification({
+        type: "success",
+        title: "Dispositivo creado",
+        message: "El dispositivo se ha guardado correctamente.",
+      });
+    }
+    tagsSection.updatePagination(isNew);
   } catch (error) {
     showNotification({
       type: "error",
@@ -297,12 +353,10 @@ async function saveTag(
 
 async function updateTag(tag, changes, tagsSection, isNew) {
   if (isNew) {
-    const createdTag = await setTag({
+    return setTag({
       ...changes,
       client_id: tagsSection.clientId,
     });
-    tagsSection.tags.push(createdTag);
-    return createdTag;
   }
 
   // El backend solo admite los campos editables, sin id ni client_id.

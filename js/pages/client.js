@@ -1,5 +1,6 @@
 import { requireCachedUser } from "../api/methods.js";
 import { createHeader } from "../components/header.js";
+import { createPaginatedList } from "../components/paginated-list.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
 import { createEditModalClient } from "../features/client-edit-modal.js";
 import {
@@ -9,7 +10,7 @@ import {
   unfavoriteClient,
 } from "../api/client.api.js";
 import { getProjectByClientId } from "../api/project.api.js";
-import { getTagsByClientId } from "../api/tag.api.js";
+import { getClientTagsPage } from "../api/tag.api.js";
 import { showNotification } from "../components/notifications.js";
 import { renderDetailError } from "../utils/render-detail-error.js";
 import {
@@ -23,6 +24,26 @@ const clientDetail = document.querySelector("#client-detail");
 const clientError = document.querySelector("#client-error");
 const clientActions = document.querySelector(".client-actions");
 const clientId = Number(new URLSearchParams(window.location.search).get("id"));
+
+const projectsPagination = createPaginatedList({
+  list: document.querySelector("#client-list-projects"),
+  status: document.querySelector("#client-projects-status"),
+  label: "Páginas de proyectos",
+  loadPage: loadProjectsPage,
+  createItem: createProjectListItem,
+  emptyMessage: "No se han encontrado proyectos asociados",
+  errorMessage: "No se han podido cargar los proyectos del cliente.",
+});
+
+const tagsPagination = createPaginatedList({
+  list: document.querySelector("#client-list-tags"),
+  status: document.querySelector("#client-tags-status"),
+  label: "Páginas de dispositivos",
+  loadPage: (page) => getClientTagsPage(clientId, page),
+  createItem: createTagListItem,
+  emptyMessage: "Este cliente no tiene dispositivos asociados.",
+  errorMessage: "No se han podido cargar los dispositivos del cliente.",
+});
 
 if (currentUser) {
   document
@@ -66,9 +87,8 @@ async function renderClient(clientData) {
   configureClientBackupActions(clientData, currentUser?.role, () =>
     reloadClient(clientData.id),
   );
-  const assignedProjects = await loadAndRenderProjects(clientData.id);
-  await loadAndRenderTags(clientData.id);
-  configureEditAction(clientData, assignedProjects);
+  await Promise.all([projectsPagination.load(), tagsPagination.load()]);
+  configureEditAction(clientData);
   configureFavoriteAction(clientData);
   configureDeleteAction(clientData);
 }
@@ -90,24 +110,14 @@ function renderClientInformation(clientData) {
   status.classList.toggle("client-status--inactive", !clientData.is_active);
 }
 
-async function loadAndRenderProjects(clientId) {
-  const projectsList = document.querySelector("#client-list-projects");
-  const projectStatus = document.querySelector("#client-projects-status");
-
-  projectsList?.replaceChildren();
-
-  const projectsResponse = await getProjectByClientId(clientId);
-  const projects = projectsResponse.items;
-
-  projectStatus.textContent = projects.length
-    ? ""
-    : "No se han encontrado proyectos asociados";
-
-  projects.forEach((project) => {
-    projectsList.append(createProjectListItem(project));
-  });
-
-  return projects;
+async function loadProjectsPage(page) {
+  const pageSize = 20;
+  const offset = (page - 1) * pageSize;
+  const response = await getProjectByClientId(clientId, pageSize, offset);
+  return {
+    items: response.items,
+    hasMore: offset + response.items.length < response.total,
+  };
 }
 
 function createProjectListItem(project) {
@@ -119,25 +129,6 @@ function createProjectListItem(project) {
   listItem.append(link);
 
   return listItem;
-}
-
-async function loadAndRenderTags(clientId) {
-  const tagsList = document.querySelector("#client-list-tags");
-  const tagsStatus = document.querySelector("#client-tags-status");
-  tagsList.replaceChildren();
-  tagsStatus.textContent = "Cargando dispositivos...";
-
-  try {
-    const tags = await getTagsByClientId(clientId, 100);
-
-    tagsList.replaceChildren(...tags.map(createTagListItem));
-    tagsStatus.textContent = tags.length
-      ? ""
-      : "Este cliente no tiene dispositivos asociados.";
-  } catch {
-    tagsStatus.textContent =
-      "No se han podido cargar los dispositivos del cliente.";
-  }
 }
 
 function createTagListItem(tag) {
@@ -153,7 +144,7 @@ function createTagListItem(tag) {
   return listItem;
 }
 
-function configureEditAction(clientData, assignedProjects) {
+function configureEditAction(clientData) {
   const editButton = document.querySelector(".button-edit-client");
 
   editButton.onclick = async () => {
@@ -161,11 +152,7 @@ function configureEditAction(clientData, assignedProjects) {
 
     editButton.disabled = true;
     try {
-      const modal = await createEditModalClient(
-        clientData,
-        renderClient,
-        assignedProjects,
-      );
+      const modal = await createEditModalClient(clientData, renderClient);
       document.body.append(modal);
     } catch (error) {
       showNotification({
