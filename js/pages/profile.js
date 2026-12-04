@@ -32,8 +32,8 @@ async function renderUserClients(user) {
 }
 
 async function getClientsForUser(user) {
-  if (user.role === "GUEST") {
-    return getGuestClients();
+  if (user.role !== "ADMIN") {
+    return getAccessibleClients();
   }
 
   const relationships = await getRelationshipByUser(user.id);
@@ -47,7 +47,7 @@ async function getClientsForUser(user) {
   return clients;
 }
 
-async function getGuestClients() {
+async function getAccessibleClients() {
   const clients = [];
 
   for (const entity of ["clients", "clients/archived"]) {
