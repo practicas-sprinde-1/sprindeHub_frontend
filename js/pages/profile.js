@@ -173,9 +173,9 @@ async function changePassword(inputs, closeModal) {
 
 function readPasswordChange(inputs) {
   return {
-    currentPassword: inputs.currentPassword.value.trim(),
-    newPassword: inputs.newPassword.value.trim(),
-    passwordConfirmation: inputs.passwordConfirmation.value.trim(),
+    currentPassword: inputs.currentPassword.value,
+    newPassword: inputs.newPassword.value,
+    passwordConfirmation: inputs.passwordConfirmation.value,
   };
 }
 
