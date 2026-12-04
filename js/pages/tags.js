@@ -62,7 +62,11 @@ function configureHeader() {
 }
 
 function registerEventListeners() {
-  createClientButton.addEventListener("click", openCreateClientModal);
+  if (currentUser.role === "ADMIN") {
+    createClientButton.hidden = false;
+    createClientButton.addEventListener("click", openCreateClientModal);
+  }
+
   createTagButton.addEventListener("click", openCreateTagModal);
   editTagButton.addEventListener("click", openEditTagModal);
   deleteTagButton.addEventListener("click", openDeleteTagConfirmation);

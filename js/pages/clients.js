@@ -97,7 +97,11 @@ function registerEventListeners() {
     clientsTable.setFilters({ view: "favorites" });
   });
 
-  createClientButton.addEventListener("click", openCreateClientModal);
+  if (currentUser.role === "ADMIN") {
+    createClientButton.hidden = false;
+    createClientButton.addEventListener("click", openCreateClientModal);
+  }
+
   editClientButton.addEventListener("click", openEditClientModal);
   deleteClientButton.addEventListener("click", openDeleteClientConfirmation);
 }

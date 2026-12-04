@@ -42,7 +42,7 @@ async function start() {
   }
 
   try {
-    renderProject(project);
+    renderProject(project, currentUser);
   } catch {
     renderDetailError(notice);
     return;
@@ -79,10 +79,10 @@ function getProjectIdFromUrl() {
   return Number(searchParams.get("id"));
 }
 
-function renderProject(project) {
+function renderProject(project, currentUser) {
   renderProjectHeaderDetails(project);
   renderProjectData(project);
-  configureProjectActions(project);
+  configureProjectActions(project, currentUser);
 }
 
 function renderClient(client) {
@@ -164,19 +164,25 @@ function renderCommandsDocsAndNotes(project) {
   );
 }
 
-function configureProjectActions(project) {
-  configureEditAction(project);
+function configureProjectActions(project, currentUser) {
+  configureEditAction(project, currentUser);
   configureFavoriteAction(project);
   configureDeleteAction(project);
 }
 
-function configureEditAction(project) {
+function configureEditAction(project, currentUser) {
   const editButton = document.querySelector("#button-edit-project");
+  const canEditProject =
+    currentUser.role === "ADMIN" || currentUser.role === "USER";
+  editButton.hidden = !canEditProject;
+  if (!canEditProject) return;
 
   editButton.onclick = async () => {
     if (document.querySelector(".modal-overlay")) return;
 
-    const modal = await createEditModalProject(project, renderProject);
+    const modal = await createEditModalProject(project, (savedProject) =>
+      renderProject(savedProject, currentUser),
+    );
     document.body.append(modal);
   };
 }

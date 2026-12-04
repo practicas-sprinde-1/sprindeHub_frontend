@@ -11,8 +11,15 @@ function startPage() {
 
   renderHeader(cachedUser);
 
+  if (cachedUser.role !== "ADMIN") {
+    document.querySelector("#new-client-description").textContent =
+      "Se requieren permisos de administrador para crear un cliente.";
+    return;
+  }
+
   const clientForm = document.querySelector("#client-form");
   configureClientForm(clientForm);
+  clientForm.hidden = false;
 }
 
 export function configureClientForm(form) {

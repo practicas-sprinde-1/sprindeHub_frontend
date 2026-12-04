@@ -110,6 +110,16 @@ async function configureHeader() {
   sessionStorage.setItem("userInfo", JSON.stringify(currentUser));
   const header = createHeader(currentUser, "./pages/profile.html");
   headerContainer.append(header);
+
+  if (currentUser.role === "ADMIN") {
+    createClientButton.hidden = false;
+    createClientButton.addEventListener("click", openCreateClientModal);
+  }
+
+  if (currentUser.role === "ADMIN" || currentUser.role === "USER") {
+    editProjectButton.hidden = false;
+    editProjectButton.addEventListener("click", openEditProjectModal);
+  }
 }
 
 function registerEventListeners() {
@@ -126,8 +136,6 @@ function registerEventListeners() {
   });
 
   createProjectButton.addEventListener("click", openCreateProjectPage);
-  createClientButton.addEventListener("click", openCreateClientModal);
-  editProjectButton.addEventListener("click", openEditProjectModal);
   deleteProjectButton.addEventListener("click", openDeleteProjectConfirmation);
 }
 
