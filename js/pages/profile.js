@@ -1,5 +1,5 @@
 import { getClientById, getClients } from "../api/client.api.js";
-import { getProfile, modifyPassword } from "../api/profile.api.js";
+import { getProfileForProtectedPage, modifyPassword } from "../api/profile.api.js";
 import { getRelationshipByUser } from "../api/user_client.api.js";
 import { createHeader } from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
@@ -7,13 +7,15 @@ import { createEditProfileModal } from "../features/profile-edit-modal.js";
 
 const MIN_PASSWORD_LENGTH = 10;
 
-const currentUser = await getProfile();
+const currentUser = await getProfileForProtectedPage();
 const headerContainer = document.querySelector("#header-container");
-headerContainer.append(createHeader(currentUser, "./profile.html"));
 
-renderUserDetails(currentUser);
-renderUserClients(currentUser);
-registerProfileActions(currentUser);
+if (currentUser) {
+  headerContainer.append(createHeader(currentUser, "./profile.html"));
+  renderUserDetails(currentUser);
+  renderUserClients(currentUser);
+  registerProfileActions(currentUser);
+}
 
 async function renderUserClients(user) {
   const clientsList = document.querySelector("#user-list-clients");

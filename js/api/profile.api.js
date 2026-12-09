@@ -1,5 +1,6 @@
-import { getData, modifyData } from "./methods.js";
+import { getData, logout, modifyData } from "./methods.js";
 import { API_BASE_URL } from "./config.js";
+import { HttpError } from "../utils/http-error.js";
 
 export async function getProfile() {
   return getData(
@@ -7,6 +8,26 @@ export async function getProfile() {
     "No se ha podido acceder a tu perfil.",
     { cache: "no-store" },
   );
+}
+
+export async function getProfileForProtectedPage() {
+  const accessToken = sessionStorage.getItem("accessToken");
+  const refreshToken = sessionStorage.getItem("refreshToken");
+
+  if (!accessToken && !refreshToken) {
+    logout();
+    return null;
+  }
+
+  try {
+    return await getProfile();
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 401) {
+      return null;
+    }
+
+    throw error;
+  }
 }
 
 export async function modifyProfile(profile) {

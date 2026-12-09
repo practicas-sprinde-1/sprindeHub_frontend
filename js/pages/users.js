@@ -5,11 +5,11 @@ import { createEditUserModal } from "../features/user-edit-modal.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
 import { deleteUser, getUsers } from "../api/user.api.js";
 import { showNotification } from "../components/notifications.js";
-import { getProfile } from "../api/profile.api.js";
+import { getProfileForProtectedPage } from "../api/profile.api.js";
 
 const ADMIN_ROLE = "ADMIN";
 
-const currentUser = await getProfile();
+const currentUser = await getProfileForProtectedPage();
 
 const headerContainer = document.querySelector("#header-container");
 const tableBody = document.querySelector("#users-table-body");
@@ -28,7 +28,7 @@ let isLoadingUsers = false;
 let isUserActionInProgress = false;
 
 const usersTable =
-  currentUser.role === ADMIN_ROLE
+  currentUser?.role === ADMIN_ROLE
     ? createPaginatedTable({
         tableBody,
         searchInput,
@@ -53,12 +53,14 @@ const usersTable =
       })
     : null;
 
-configureHeader();
-checkAdministratorAccess();
+if (currentUser) {
+  configureHeader();
+  checkAdministratorAccess();
 
-if (currentUser.role === ADMIN_ROLE) {
-  registerEventListeners();
-  await loadUsers();
+  if (currentUser.role === ADMIN_ROLE) {
+    registerEventListeners();
+    await loadUsers();
+  }
 }
 
 function configureHeader() {
