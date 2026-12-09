@@ -105,7 +105,7 @@ function buildProjectData(form) {
 
   projectData.client = {
     name: form.elements["client-name"].value.trim(),
-    cif: form.elements.cif.value.trim(),
+    cif: form.elements.cif.value.trim() || null,
     phone: form.elements.phone.value.trim(),
   };
 

@@ -76,7 +76,7 @@ function validateRequiredFields(form) {
 function buildClientData(form) {
   return {
     name: form.elements.name.value.trim(),
-    cif: form.elements.cif.value.trim(),
+    cif: form.elements.cif.value.trim() || null,
     phone: form.elements.phone.value.trim(),
     is_active: true,
   };
