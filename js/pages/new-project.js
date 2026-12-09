@@ -86,7 +86,7 @@ function validateRequiredFields(form) {
 function buildProjectData(form) {
   const projectData = {
     name: form.elements["project-name"].value.trim(),
-    description: form.elements.description.value.trim(),
+    description: form.elements.description.value.trim() || null,
     is_active: true,
     environments: getCollectionData(form, "environments"),
     repositories: getCollectionData(form, "repositories"),
