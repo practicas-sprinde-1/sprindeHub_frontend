@@ -511,6 +511,12 @@ function createEditableListSection(sectionOptions) {
 function renderItemEditor(listItem, item, editableSection, isNew = false) {
   const { inputElements, getChanges } =
     editableSection.createEditorSections(item);
+  const urlInput = inputElements.find((input) => input.type === "url");
+  if (urlInput) {
+    urlInput.required = true;
+    urlInput.pattern = String.raw`https?:\/\/[^\s\/?#\\].*`;
+    urlInput.title = "Introduce una URL completa que empiece por http:// o https://.";
+  }
   const saveButton = createButton("Guardar", "modal-save-button");
   const cancelButton = createButton("Cancelar");
 
@@ -523,6 +529,8 @@ function renderItemEditor(listItem, item, editableSection, isNew = false) {
   });
 
   saveButton.addEventListener("click", async () => {
+    if (urlInput && !urlInput.reportValidity()) return;
+
     await saveListItem(async () => {
       const savedItem = await updateListItem(
         item,
