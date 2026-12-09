@@ -1,6 +1,13 @@
 import { getData, getAdminData } from "./methods.js";
 import { API_BASE_URL } from "./config.js";
 
+export function getLogAuthors() {
+  return getData(
+    `${API_BASE_URL}/admin/logs/authors`,
+    "No se han podido cargar los autores del historial",
+  );
+}
+
 export async function getLogsPage(limit, offset, search, filters = {}) {
   return getAdminData(
     "logs/page",

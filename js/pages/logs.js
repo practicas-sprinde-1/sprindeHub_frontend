@@ -5,18 +5,16 @@ import { getCommandById } from "../api/command.api.js";
 import { getDomainById } from "../api/domain.api.js";
 import { getEnvironmentById } from "../api/environment.api.js";
 import { getLinkById } from "../api/link.api.js";
-import { getLogsPage } from "../api/log.api.js";
+import { getLogAuthors, getLogsPage } from "../api/log.api.js";
 import { getNoteById } from "../api/note.api.js";
 import { getProjectById } from "../api/project.api.js";
 import { getRepositoryById } from "../api/repository.api.js";
 import { getServiceById } from "../api/service.api.js";
 import { getTagById } from "../api/tag.api.js";
-import { getUsers } from "../api/user.api.js";
 import { createHeader } from "../components/header.js";
 import { createLogsFilterBar } from "../components/logs-filter-bar.js";
 import { showNotification } from "../components/notifications.js";
 
-const USERS_PAGE_SIZE = 100;
 const ENTITY_LOADERS = {
   CLIENT: getClientById,
   PROJECT: getProjectById,
@@ -41,26 +39,6 @@ const recordsPerPageSelect = document.querySelector("#records-per-page");
 const previousPageButton = document.querySelector("#previous-page");
 const nextPageButton = document.querySelector("#next-page");
 const pageInformation = document.querySelector("#page-information");
-
-const users = canViewLogs ? await loadUsers() : [];
-
-async function loadUsers() {
-  const allUsers = [];
-  let hasMoreUsers = true;
-
-  while (hasMoreUsers) {
-    const currentOffset = allUsers.length;
-    const usersPage = await getUsers("users", USERS_PAGE_SIZE, currentOffset);
-
-    allUsers.push(...usersPage);
-
-    if (usersPage.length < USERS_PAGE_SIZE) {
-      hasMoreUsers = false;
-    }
-  }
-
-  return allUsers;
-}
 
 function checkUserAccess(currentUser) {
   const headerContainer = document.querySelector("#header-container");
@@ -152,10 +130,10 @@ async function getLinksCell(log, entity) {
 }
 
 async function createLogRow(log) {
-  const logUser = users.find((user) => user.id === log.user_id);
   const entity = await findEntity(log.affected_entity, log.affected_entity_id);
 
-  const userCell = createCell(logUser?.username ?? "Usuario no disponible");
+  const author = log.actor_username?.trim() ? log.actor_username : "Autor no registrado";
+  const userCell = createCell(author);
   const actionCell = createCell(log.action);
   const entityTypeCell = createCell(log.affected_entity);
   const entityCell = createCell(getEntityLabel(log, entity));
@@ -189,6 +167,21 @@ function handleFiltersChanged(filters) {
   return logsTable.setFilters(filters);
 }
 
+async function renderLogsFilters() {
+  let authors = [];
+  try {
+    authors = await getLogAuthors();
+  } catch {
+    showNotification({
+      type: "error",
+      title: "No se han podido cargar los autores del historial",
+      message: "El filtro de usuario no está disponible.",
+    });
+  }
+
+  filtersContainer.appendChild(createLogsFilterBar(handleFiltersChanged, authors));
+}
+
 const logsTable = canViewLogs && createPaginatedTable({
   tableBody,
   searchInput,
@@ -204,9 +197,7 @@ const logsTable = canViewLogs && createPaginatedTable({
 });
 
 if (canViewLogs) {
-  const logsFilterBar = createLogsFilterBar(handleFiltersChanged, users);
-  filtersContainer.appendChild(logsFilterBar);
-  await logsTable.load();
+  await Promise.all([renderLogsFilters(), logsTable.load()]);
 }
 
 export async function findEntity(entityType, entityId) {

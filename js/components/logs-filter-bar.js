@@ -1,4 +1,4 @@
-export function createLogsFilterBar(onFiltersChanged, users = []) {
+export function createLogsFilterBar(onFiltersChanged, authors = []) {
   const filterBar = document.createElement("div");
   filterBar.className = "logs-filter-bar";
 
@@ -26,8 +26,8 @@ export function createLogsFilterBar(onFiltersChanged, users = []) {
   userSelect.name = "user";
   const userOptions = [{ value: "", label: "Todos" }];
 
-  for (const user of users) {
-    userOptions.push({ value: user.username, label: user.username });
+  for (const author of authors) {
+    userOptions.push({ value: author, label: author });
   }
 
   appendSelectOptions(userSelect, userOptions);
