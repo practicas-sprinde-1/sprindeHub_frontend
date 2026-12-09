@@ -247,7 +247,6 @@ function buildProjectSections(project) {
     createTypedUrlSection({
       title: "Entornos",
       addLabel: "Añadir entorno",
-      itemName: "entorno",
       notFoundMessage: "Entorno no encontrado",
       list: project.environments,
       projectId: project.id,
@@ -259,7 +258,6 @@ function buildProjectSections(project) {
     createTypedUrlSection({
       title: "Repositorios",
       addLabel: "Añadir repositorio",
-      itemName: "repositorio",
       notFoundMessage: "Repositorio no encontrado",
       list: project.repositories,
       projectId: project.id,
@@ -280,7 +278,6 @@ function createTypedUrlSection(sectionOptions) {
   const {
     title,
     addLabel,
-    itemName,
     notFoundMessage,
     list,
     projectId,
@@ -293,7 +290,6 @@ function createTypedUrlSection(sectionOptions) {
   return createEditableListSection({
     title,
     addLabel,
-    itemName,
     notFoundMessage,
     list,
     createEmptyItem: () => ({ type: "", url: "", project_id: projectId }),
@@ -321,7 +317,6 @@ function createServiceSection(services, projectId) {
   return createEditableListSection({
     title: "Servicios",
     addLabel: "Añadir servicio",
-    itemName: "servicio",
     notFoundMessage: "Servicio no encontrado",
     list: services,
     createEmptyItem: () => ({ project_id: projectId, name: "" }),
@@ -343,7 +338,6 @@ function createDomainSection(domains, projectId) {
   return createEditableListSection({
     title: "Dominios",
     addLabel: "Añadir dominio",
-    itemName: "dominio",
     notFoundMessage: "Dominio no encontrado",
     list: domains,
     createEmptyItem: () => ({ project_id: projectId, url: "" }),
@@ -365,7 +359,6 @@ function createCommandSection(commands, projectId) {
   return createEditableListSection({
     title: "Comandos",
     addLabel: "Añadir comando",
-    itemName: "comando",
     notFoundMessage: "Comando no encontrado",
     list: commands,
     createEmptyItem: () => ({
@@ -417,7 +410,6 @@ function createLinkSection(links, projectId) {
   return createEditableListSection({
     title: "Documentación",
     addLabel: "Añadir documentación",
-    itemName: "documentación",
     notFoundMessage: "Link no encontrado",
     list: links,
     createEmptyItem: () => ({ project_id: projectId, title: "", url: "" }),
@@ -447,7 +439,6 @@ function createNoteSection(notes, projectId) {
   return createEditableListSection({
     title: "Notas",
     addLabel: "Añadir nota",
-    itemName: "nota",
     notFoundMessage: "Nota no encontrado",
     list: notes,
     createEmptyItem: () => ({
@@ -528,6 +519,8 @@ function renderItemEditor(listItem, item, editableSection, isNew = false) {
   }
   const saveButton = createButton("Guardar", "modal-save-button");
   const cancelButton = createButton("Cancelar");
+  const saveError = createElement("p", "project-item-save-error");
+  saveError.setAttribute("role", "alert");
 
   cancelButton.addEventListener("click", () => {
     if (isNew) {
@@ -538,9 +531,16 @@ function renderItemEditor(listItem, item, editableSection, isNew = false) {
   });
 
   saveButton.addEventListener("click", async () => {
-    if (urlInput && !urlInput.reportValidity()) return;
+    saveError.textContent = "";
+    if (urlInput && !urlInput.validity.valid) {
+      saveError.textContent = urlInput.validity.valueMissing
+        ? "El campo no debe estar vacío"
+        : urlInput.title;
+      urlInput.focus();
+      return;
+    }
 
-    await saveListItem(async () => {
+    try {
       const savedItem = await updateListItem(
         item,
         getChanges(),
@@ -549,10 +549,13 @@ function renderItemEditor(listItem, item, editableSection, isNew = false) {
       );
       editableSection.hasSavedChanges = true;
       renderItemReadView(listItem, savedItem, editableSection);
-    }, editableSection.itemName);
+    } catch (error) {
+      saveError.textContent =
+        error.message || "No se ha podido guardar el recurso.";
+    }
   });
 
-  listItem.replaceChildren(...inputElements, saveButton, cancelButton);
+  listItem.replaceChildren(...inputElements, saveError, saveButton, cancelButton);
 }
 
 function renderItemReadView(listItem, item, editableSection) {
@@ -585,19 +588,6 @@ async function updateListItem(item, changes, editableSection, isNew) {
   await editableSection.updateItem(updatedItem, item.id, changes);
   Object.assign(item, updatedItem);
   return item;
-}
-
-async function saveListItem(saveItem, itemName) {
-  try {
-    await saveItem();
-  } catch (error) {
-    showNotification({
-      type: "error",
-      title: `No se ha podido guardar el ${itemName}`,
-      message: error.message,
-      duration: SAVE_ERROR_DURATION,
-    });
-  }
 }
 
 function createDeleteButton(listItem, item, editableSection, editButton) {

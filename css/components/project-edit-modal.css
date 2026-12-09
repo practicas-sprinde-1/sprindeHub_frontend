@@ -35,6 +35,7 @@
   color: var(--heading);
   font-size: 28px;
   line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 .project-edit-field {
@@ -188,6 +189,19 @@
   color: var(--muted);
   font-size: 13px;
   line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.project-item-save-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--notification-danger);
+  overflow-wrap: anywhere;
+}
+
+.project-item-save-error:empty {
+  position: absolute;
 }
 
 /* Las notas se editan con textarea; este bloque mantiene ese campo dentro de la fila sin desbordarla. */
