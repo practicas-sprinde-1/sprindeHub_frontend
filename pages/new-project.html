@@ -40,8 +40,12 @@
         </fieldset>
         <fieldset>
           <legend>Datos del cliente</legend>
-          <button type="button" id="use-existing-client">
+          <button type="button" id="use-existing-client" disabled>
             Usar cliente existente
+          </button>
+          <p id="existing-client-status" role="status"></p>
+          <button type="button" id="retry-existing-clients" hidden>
+            Reintentar
           </button>
 
           <div id="existing-client-container" hidden>

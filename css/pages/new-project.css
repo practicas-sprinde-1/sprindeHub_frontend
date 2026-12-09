@@ -122,6 +122,14 @@
   display: none;
 }
 
+#existing-client-status {
+  margin: 0;
+}
+
+#existing-client-status:empty {
+  position: absolute;
+}
+
 #project-form input,
 #project-form select,
 #project-form textarea {
@@ -184,6 +192,7 @@
 }
 
 #use-existing-client,
+#retry-existing-clients,
 #project-form [data-action="add-item"],
 #cancel-existing-client {
   justify-self: start;

@@ -138,7 +138,7 @@ function getCollectionData(form, collectionName) {
   });
 }
 
-async function configureClientSelection(form) {
+function configureClientSelection(form) {
   const clientSection = getClientSection(form);
   let clients = [];
 
@@ -161,12 +161,28 @@ async function configureClientSelection(form) {
     form.elements["client-name"].value = selectedClient.name;
   });
 
-  try {
-    clients = await loadAvailableClients();
-    populateClientSelect(clientSection.existingClientSelect, clients);
-  } catch (error) {
-    console.error("No se han podido cargar los clientes existentes.", error);
-    clientSection.useExistingClientButton.disabled = true;
+  const { existingClientSelect, useExistingClientButton, retryButton, status } =
+    clientSection;
+
+  retryButton.addEventListener("click", loadClients);
+  loadClients();
+
+  async function loadClients() {
+    retryButton.disabled = true;
+    status.textContent = "Cargando clientes existentes…";
+
+    try {
+      clients = await loadAvailableClients();
+      populateClientSelect(existingClientSelect, clients);
+      useExistingClientButton.disabled = false;
+      retryButton.hidden = true;
+      status.textContent = "";
+    } catch {
+      status.textContent = "No se han podido cargar los clientes existentes.";
+      retryButton.hidden = false;
+    } finally {
+      retryButton.disabled = false;
+    }
   }
 }
 
@@ -178,6 +194,8 @@ function getClientSection(form) {
     useExistingClientButton: form.querySelector("#use-existing-client"),
     existingClientContainer: form.querySelector("#existing-client-container"),
     existingClientSelect: form.querySelector("#existing-client-select"),
+    retryButton: form.querySelector("#retry-existing-clients"),
+    status: form.querySelector("#existing-client-status"),
     newClientFields,
     newClientInputs: newClientFields.querySelectorAll("input"),
   };
