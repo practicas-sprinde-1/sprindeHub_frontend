@@ -248,6 +248,7 @@ function buildProjectSections(project) {
       title: "Entornos",
       addLabel: "Añadir entorno",
       itemName: "entorno",
+      notFoundMessage: "Entorno no encontrado",
       list: project.environments,
       projectId: project.id,
       typeOptions: ENVIRONMENT_TYPES,
@@ -259,6 +260,7 @@ function buildProjectSections(project) {
       title: "Repositorios",
       addLabel: "Añadir repositorio",
       itemName: "repositorio",
+      notFoundMessage: "Repositorio no encontrado",
       list: project.repositories,
       projectId: project.id,
       typeOptions: REPOSITORY_TYPES,
@@ -279,6 +281,7 @@ function createTypedUrlSection(sectionOptions) {
     title,
     addLabel,
     itemName,
+    notFoundMessage,
     list,
     projectId,
     typeOptions,
@@ -291,6 +294,7 @@ function createTypedUrlSection(sectionOptions) {
     title,
     addLabel,
     itemName,
+    notFoundMessage,
     list,
     createEmptyItem: () => ({ type: "", url: "", project_id: projectId }),
     createItem,
@@ -318,6 +322,7 @@ function createServiceSection(services, projectId) {
     title: "Servicios",
     addLabel: "Añadir servicio",
     itemName: "servicio",
+    notFoundMessage: "Servicio no encontrado",
     list: services,
     createEmptyItem: () => ({ project_id: projectId, name: "" }),
     createItem: setService,
@@ -339,6 +344,7 @@ function createDomainSection(domains, projectId) {
     title: "Dominios",
     addLabel: "Añadir dominio",
     itemName: "dominio",
+    notFoundMessage: "Dominio no encontrado",
     list: domains,
     createEmptyItem: () => ({ project_id: projectId, url: "" }),
     createItem: setDomain,
@@ -360,6 +366,7 @@ function createCommandSection(commands, projectId) {
     title: "Comandos",
     addLabel: "Añadir comando",
     itemName: "comando",
+    notFoundMessage: "Comando no encontrado",
     list: commands,
     createEmptyItem: () => ({
       project_id: projectId,
@@ -411,6 +418,7 @@ function createLinkSection(links, projectId) {
     title: "Documentación",
     addLabel: "Añadir documentación",
     itemName: "documentación",
+    notFoundMessage: "Link no encontrado",
     list: links,
     createEmptyItem: () => ({ project_id: projectId, title: "", url: "" }),
     createItem: setLink,
@@ -440,6 +448,7 @@ function createNoteSection(notes, projectId) {
     title: "Notas",
     addLabel: "Añadir nota",
     itemName: "nota",
+    notFoundMessage: "Nota no encontrado",
     list: notes,
     createEmptyItem: () => ({
       project_id: projectId,
@@ -552,7 +561,12 @@ function renderItemReadView(listItem, item, editableSection) {
     renderItemEditor(listItem, item, editableSection);
   });
 
-  const deleteButton = createDeleteButton(listItem, item, editableSection);
+  const deleteButton = createDeleteButton(
+    listItem,
+    item,
+    editableSection,
+    editButton,
+  );
   listItem.replaceChildren(
     editableSection.createReadContent(item),
     editButton,
@@ -586,10 +600,37 @@ async function saveListItem(saveItem, itemName) {
   }
 }
 
-function createDeleteButton(listItem, item, editableSection) {
+function createDeleteButton(listItem, item, editableSection, editButton) {
   const deleteButton = createButton("Eliminar");
   deleteButton.addEventListener("click", async () => {
-    await editableSection.deleteItem(item.id);
+    if (deleteButton.disabled) return;
+
+    editButton.disabled = true;
+    deleteButton.disabled = true;
+    try {
+      await editableSection.deleteItem(item.id);
+    } catch (error) {
+      if (
+        error.status !== 404 ||
+        error.message !== editableSection.notFoundMessage
+      ) {
+        showNotification({
+          type: "error",
+          title: "No se ha podido eliminar el recurso",
+          message: error.message,
+        });
+        return;
+      }
+
+      showNotification({
+        type: "info",
+        title: "El recurso ya se había eliminado",
+        message: error.message,
+      });
+    } finally {
+      editButton.disabled = false;
+      deleteButton.disabled = false;
+    }
 
     const itemIndex = editableSection.list.indexOf(item);
     if (itemIndex !== -1) {
