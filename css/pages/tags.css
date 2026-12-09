@@ -72,10 +72,23 @@
   cursor: wait;
 }
 
-#tags-status {
-  margin: 20px 28px;
+#tags-status,
+#tag-edit-status {
   color: var(--muted);
   font-size: 14px;
+}
+
+#tags-status {
+  margin: 20px 28px;
+}
+
+#tag-edit-status {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+#tag-edit-status:empty {
+  position: absolute;
 }
 
 .tag-modal {

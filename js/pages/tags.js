@@ -19,6 +19,7 @@ const nextPageButton = document.querySelector("#next-page");
 const pageInformation = document.querySelector("#page-information");
 const createTagButton = document.querySelector("#button-new-tag");
 const editTagButton = document.querySelector("#button-edit-tag");
+const tagEditStatus = document.querySelector("#tag-edit-status");
 const deleteTagButton = document.querySelector("#button-delete-tag");
 const createClientButton = document.querySelector("#button-new-client");
 
@@ -40,8 +41,8 @@ const tagsTable = currentUser && createPaginatedTable({
   errorTitle: "Error al cargar los dispositivos",
   onLoad: () => {
     isLoadingTags = true;
-    updateTagActionButtons();
     clearTagSelection();
+    updateTagActionButtons();
     showTableStatus("Cargando dispositivos...");
   },
   onLoadEnd: () => {
@@ -208,6 +209,7 @@ function selectTag(tag, row) {
   clearTagSelection();
   selectedTag = tag;
   row.classList.add("tag-row-selected");
+  updateTagActionButtons();
 }
 
 function clearTagSelection() {
@@ -218,8 +220,12 @@ function clearTagSelection() {
 
 function updateTagActionButtons() {
   const shouldDisableTagActions = isLoadingTags || isTagActionInProgress;
-  editTagButton.disabled = shouldDisableTagActions;
+  const isClientArchived = selectedTag?.client.is_active === false;
+  editTagButton.disabled = shouldDisableTagActions || isClientArchived;
   deleteTagButton.disabled = shouldDisableTagActions;
+  tagEditStatus.textContent = isClientArchived
+    ? "El cliente está archivado. Puedes consultar el dispositivo, pero no modificarlo."
+    : "";
 }
 
 function hasOpenModal() {
@@ -254,7 +260,7 @@ function openCreateClientModal() {
 }
 
 function openEditTagModal() {
-  if (isLoadingTags || isTagActionInProgress || hasOpenModal()) {
+  if (editTagButton.disabled || hasOpenModal()) {
     return;
   }
 
