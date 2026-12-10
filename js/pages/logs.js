@@ -89,11 +89,15 @@ function getEntityLabel(log, entity) {
   return entity.name || "";
 }
 
-async function getLinksCell(log, entity) {
+async function getLinksCell(log, entity, entityRequests) {
   const linksCell = createCell();
 
   if (entity?.project_id) {
-    const project = await findEntity("PROJECT", entity.project_id);
+    const project = await getPageEntity(
+      entityRequests,
+      "PROJECT",
+      entity.project_id,
+    );
 
     if (project) {
       linksCell.append(
@@ -129,8 +133,12 @@ async function getLinksCell(log, entity) {
   return linksCell;
 }
 
-async function createLogRow(log) {
-  const entity = await findEntity(log.affected_entity, log.affected_entity_id);
+async function createLogRow({ log, entityRequests }) {
+  const entity = await getPageEntity(
+    entityRequests,
+    log.affected_entity,
+    log.affected_entity_id,
+  );
 
   const author = log.actor_username?.trim() ? log.actor_username : "Autor no registrado";
   const userCell = createCell(author);
@@ -140,7 +148,7 @@ async function createLogRow(log) {
   const dateCell = createCell(
     new Date(log.created_at).toLocaleString("es-ES").replaceAll("/", "-"),
   );
-  const relatedLinksCell = await getLinksCell(log, entity);
+  const relatedLinksCell = await getLinksCell(log, entity, entityRequests);
 
   const row = document.createElement("tr");
   row.append(
@@ -154,13 +162,25 @@ async function createLogRow(log) {
   return row;
 }
 
-function loadLogsPage(request) {
-  return getLogsPage(
+async function loadLogsPage(request) {
+  const page = await getLogsPage(
     request.limit,
     request.offset,
     request.search,
     request.filters,
   );
+  const entityRequests = new Map();
+  for (const log of page.items) {
+    if (log.entity_exists === false) {
+      const key = getEntityKey(log.affected_entity, log.affected_entity_id);
+      entityRequests.set(key, Promise.resolve(null));
+    }
+  }
+
+  return {
+    ...page,
+    items: page.items.map((log) => ({ log, entityRequests })),
+  };
 }
 
 function handleFiltersChanged(filters) {
@@ -198,6 +218,18 @@ const logsTable = canViewLogs && createPaginatedTable({
 
 if (canViewLogs) {
   await Promise.all([renderLogsFilters(), logsTable.load()]);
+}
+
+function getEntityKey(entityType, entityId) {
+  return `${entityType}:${entityId}`;
+}
+
+function getPageEntity(entityRequests, entityType, entityId) {
+  const key = getEntityKey(entityType, entityId);
+  if (!entityRequests.has(key)) {
+    entityRequests.set(key, findEntity(entityType, entityId));
+  }
+  return entityRequests.get(key);
 }
 
 export async function findEntity(entityType, entityId) {
