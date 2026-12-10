@@ -150,8 +150,13 @@
   color: var(--test);
 }
 
-.button-delete-project:hover {
+.button-delete-project:hover:not(:disabled) {
   background-color: var(--danger-background);
+}
+
+.button-delete-project:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .project-actions button:focus-visible {

@@ -165,17 +165,17 @@ function renderCommandsDocsAndNotes(project) {
 }
 
 function configureProjectActions(project, currentUser) {
-  configureEditAction(project, currentUser);
+  const canModifyProject =
+    currentUser.role === "ADMIN" || currentUser.role === "USER";
+  configureEditAction(project, currentUser, canModifyProject);
   configureFavoriteAction(project);
-  configureDeleteAction(project);
+  configureDeleteAction(project, canModifyProject);
 }
 
-function configureEditAction(project, currentUser) {
+function configureEditAction(project, currentUser, canModifyProject) {
   const editButton = document.querySelector("#button-edit-project");
-  const canEditProject =
-    currentUser.role === "ADMIN" || currentUser.role === "USER";
-  editButton.hidden = !canEditProject;
-  if (!canEditProject) return;
+  editButton.hidden = !canModifyProject;
+  if (!canModifyProject) return;
 
   editButton.onclick = async () => {
     if (document.querySelector(".modal-overlay")) return;
@@ -246,8 +246,13 @@ function showFavoriteErrorNotification(wasFavorite, error) {
   });
 }
 
-function configureDeleteAction(project) {
+function configureDeleteAction(project, canModifyProject) {
   const deleteButton = document.querySelector(".button-delete-project");
+  deleteButton.disabled = !canModifyProject;
+  if (!canModifyProject) {
+    deleteButton.onclick = null;
+    return;
+  }
 
   deleteButton.onclick = () => {
     if (document.querySelector(".confirm-overlay")) return;
