@@ -16,6 +16,7 @@ export async function getClients(entity, limit, offset, search) {
     offset,
     search,
     "No se ha podido obtener los clientes del servidor. Inténtelo de nuevo más tarde",
+    { cache: "no-store" },
   );
 }
 
@@ -33,6 +34,7 @@ export async function getArchivedClients(limit, offset, search) {
     offset,
     search,
     "No se ha podido obtener los clientes del servidor. Inténtelo de nuevo más tarde",
+    { cache: "no-store" },
   );
 }
 
@@ -43,6 +45,7 @@ export async function getFavoriteClients(limit = 20, offset = 0, search = "") {
     offset,
     search,
     "No se han podido obtener los clientes favoritos.",
+    { cache: "no-store" },
   );
 }
 

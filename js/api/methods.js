@@ -25,9 +25,10 @@ export async function getPaginatedData(
   offset,
   search,
   errorMessage,
+  options,
 ) {
   const query = buildPaginationQuery(limit, offset, search);
-  return getJson(`${API_BASE_URL}/${entity}?${query}`, errorMessage);
+  return getJson(`${API_BASE_URL}/${entity}?${query}`, errorMessage, options);
 }
 
 export async function getLightData(entity, errorMessage) {

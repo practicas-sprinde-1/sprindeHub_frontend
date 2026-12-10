@@ -143,11 +143,15 @@ export function createPaginatedTable(options) {
         return;
       }
 
-      showNotification({
-        type: "error",
-        title: options.errorTitle,
-        message: error.message,
-      });
+      if (options.onLoadError) {
+        options.onLoadError(error);
+      } else {
+        showNotification({
+          type: "error",
+          title: options.errorTitle,
+          message: error.message,
+        });
+      }
     } finally {
       if (requestId === latestRequestId && options.onLoadEnd !== undefined) {
         options.onLoadEnd();

@@ -28,8 +28,8 @@ const NAVIGATION_ITEMS = [
 
 loadTheme();
 
-export function createHeader(user, profileUrl) {
-  protectRestoredPage(user);
+export function createHeader(user, profileUrl, onRestore) {
+  protectRestoredPage(user, onRestore);
   const header = document.createElement("header");
   header.classList.add("main-header");
   header.append(
@@ -40,7 +40,7 @@ export function createHeader(user, profileUrl) {
   return header;
 }
 
-function protectRestoredPage(user) {
+function protectRestoredPage(user, onRestore) {
   const { body } = document;
   const previousDisplay = body.style.display;
   let navigation = 0;
@@ -85,6 +85,16 @@ function protectRestoredPage(user) {
       sessionStorage.setItem("userInfo", JSON.stringify(activeUser));
       window.location.reload();
       return;
+    }
+
+    if (onRestore) {
+      await onRestore();
+      if (
+        navigation !== restoredNavigation ||
+        !sessionStorage.getItem("accessToken")
+      ) {
+        return;
+      }
     }
 
     body.style.display = previousDisplay;

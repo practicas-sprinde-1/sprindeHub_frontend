@@ -17,6 +17,7 @@ import { openClientBackupImportDialog } from "../features/client-backup.js";
 const headerContainer = document.querySelector("#header-container");
 const tableBody = document.querySelector("#clients-table-body");
 const tableStatusMessage = document.querySelector("#clients-status");
+const retryClientsButton = document.querySelector("#retry-clients");
 const searchInput = document.querySelector("#input-clients");
 const recordsPerPageSelect = document.querySelector("#records-per-page");
 const previousPageButton = document.querySelector("#previous-page");
@@ -44,19 +45,24 @@ const clientsTable = currentUser && createPaginatedTable({
   pageInformation,
   loadPage: loadClientsPage,
   createRow: createClientRow,
-  errorTitle: "Error al cargar los clientes",
   initialFilters: { view: "active" },
   onLoad: () => {
     isLoadingClients = true;
+    retryClientsButton.hidden = true;
     updateClientActionButtons();
     // Una búsqueda, un filtro o un cambio de página reemplaza las filas visibles.
     clearClientSelection();
     showTableStatus("Cargando clientes...");
   },
+  onLoadError: () => {
+    tableBody.replaceChildren();
+    showTableStatus("No se han podido cargar los clientes.");
+    retryClientsButton.hidden = false;
+  },
   onLoadEnd: () => {
     isLoadingClients = false;
     updateClientActionButtons();
-    showTableStatus("");
+    if (retryClientsButton.hidden) showTableStatus("");
   },
 });
 
@@ -68,7 +74,11 @@ if (currentUser) {
 }
 
 function configureHeader() {
-  const header = createHeader(currentUser, "./profile.html");
+  const header = createHeader(
+    currentUser,
+    "./profile.html",
+    refreshRestoredClients,
+  );
   headerContainer.append(header);
 }
 
@@ -85,6 +95,7 @@ function configureClientBackupImport() {
 }
 
 function registerEventListeners() {
+  retryClientsButton.addEventListener("click", loadClients);
   archivedClientsButton.addEventListener("click", () => {
     clientsTable.setFilters({ view: "archived" });
   });
@@ -108,6 +119,16 @@ function registerEventListeners() {
 
 function loadClients() {
   return clientsTable.load();
+}
+
+function refreshRestoredClients() {
+  tableBody.replaceChildren();
+  document
+    .querySelector(".client-edit-modal")
+    ?.closest(".modal-overlay")
+    ?.remove();
+  document.querySelector(".confirm-overlay")?.remove();
+  return loadClients();
 }
 
 function loadClientsPage({ limit, offset, search, filters }) {
