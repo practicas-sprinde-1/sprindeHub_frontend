@@ -436,7 +436,7 @@ function createLinkSection(links, projectId) {
 }
 
 function createNoteSection(notes, projectId) {
-  return createEditableListSection({
+  const section = createEditableListSection({
     title: "Notas",
     addLabel: "Añadir nota",
     notFoundMessage: "Nota no encontrado",
@@ -474,13 +474,18 @@ function createNoteSection(notes, projectId) {
         createTextElement("p", note.content),
       ]),
   });
+  section.element.classList.add("project-notes-section");
+  return section;
 }
 
 function createEditableListSection(sectionOptions) {
   const element = document.createElement("section");
+  const deleteStatus = createElement("p", "project-item-delete-status");
+  deleteStatus.setAttribute("role", "status");
   const editableSection = {
     ...sectionOptions,
     element,
+    deleteStatus,
     hasSavedChanges: false,
   };
   const title = createTextElement("h3", sectionOptions.title);
@@ -504,7 +509,7 @@ function createEditableListSection(sectionOptions) {
     list.append(listItem);
   });
 
-  element.append(title, list, addButton);
+  element.append(title, list, deleteStatus, addButton);
   return editableSection;
 }
 
@@ -592,9 +597,11 @@ async function updateListItem(item, changes, editableSection, isNew) {
 
 function createDeleteButton(listItem, item, editableSection, editButton) {
   const deleteButton = createButton("Eliminar");
+  const { deleteStatus } = editableSection;
   deleteButton.addEventListener("click", async () => {
     if (deleteButton.disabled) return;
 
+    deleteStatus.textContent = "";
     editButton.disabled = true;
     deleteButton.disabled = true;
     try {
@@ -604,19 +611,12 @@ function createDeleteButton(listItem, item, editableSection, editButton) {
         error.status !== 404 ||
         error.message !== editableSection.notFoundMessage
       ) {
-        showNotification({
-          type: "error",
-          title: "No se ha podido eliminar el recurso",
-          message: error.message,
-        });
+        const detail = error.message ? ` ${error.message}` : "";
+        deleteStatus.textContent = `No se ha podido eliminar el recurso.${detail}`;
         return;
       }
 
-      showNotification({
-        type: "info",
-        title: "El recurso ya se había eliminado",
-        message: error.message,
-      });
+      deleteStatus.textContent = "El recurso ya se había eliminado.";
     } finally {
       editButton.disabled = false;
       deleteButton.disabled = false;
