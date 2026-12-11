@@ -1,5 +1,9 @@
 import { requireCachedUser } from "../api/methods.js";
-import { createHeader } from "../components/header.js";
+import {
+  closePageOverlays,
+  createHeader,
+  getPageRequestOptions,
+} from "../components/header.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
 import { renderCommands } from "../utils/render-commands.js";
 import { renderDocumentationLinks } from "../utils/render-documentation-links.js";
@@ -14,47 +18,76 @@ import {
 } from "../api/project.api.js";
 import { showNotification } from "../components/notifications.js";
 
-await start();
+const currentUser = requireCachedUser();
+const projectId = getProjectIdFromUrl();
+const projectDetail = document.querySelector("#project-detail");
+const projectActions = document.querySelector(".project-actions");
+const projectError = document.querySelector("#project-error");
+const retryProjectButton = document.querySelector("#retry-project-detail");
 
-async function start() {
-  const currentUser = requireCachedUser();
-  if (!currentUser) return;
-
-  renderHeader(currentUser);
-
-  const projectId = getProjectIdFromUrl();
-  const notice = document.querySelector("#project-error");
-  if (!Number.isInteger(projectId) || projectId < 1) {
-    renderDetailError(notice, 404);
-    return;
-  }
-
-  let project;
-  try {
-    project = await getProjectById(projectId);
-  } catch (error) {
-    renderDetailError(notice, error.status);
-    return;
-  }
-  if (!project) {
-    renderDetailError(notice, 404);
-    return;
-  }
-
-  try {
-    renderProject(project, currentUser);
-  } catch {
-    renderDetailError(notice);
-    return;
-  }
-  document.querySelector("#project-detail").hidden = false;
-  document.querySelector(".project-actions").hidden = false;
+if (currentUser) {
+  const header = createHeader(
+    currentUser,
+    "./profile.html",
+    refreshRestoredProject,
+  );
+  document.querySelector("#header-container").append(header);
+  retryProjectButton.addEventListener("click", loadProjectDetail);
+  window.addEventListener("pagehide", () => {
+    document.title = "Proyecto";
+  });
+  await loadProjectDetail();
 }
 
-function renderHeader(user) {
-  document
-    .querySelector("#header-container")
-    .append(createHeader(user, "./profile.html"));
+function refreshRestoredProject() {
+  closePageOverlays();
+  return loadProjectDetail();
+}
+
+async function loadProjectDetail() {
+  const requestOptions = getPageRequestOptions();
+  const { signal } = requestOptions;
+  if (signal.aborted) return;
+  clearProjectDetail();
+  projectError.hidden = true;
+  retryProjectButton.hidden = true;
+  if (!Number.isInteger(projectId) || projectId < 1) {
+    renderDetailError(projectError, 404, retryProjectButton);
+    return;
+  }
+
+  try {
+    const project = await getProjectById(projectId, requestOptions);
+    if (signal.aborted) return;
+    if (!project) {
+      renderDetailError(projectError, 404, retryProjectButton);
+      return;
+    }
+
+    renderProject(project, currentUser);
+    projectDetail.hidden = false;
+    projectActions.hidden = false;
+  } catch (error) {
+    if (signal.aborted) return;
+    clearProjectDetail();
+    renderDetailError(projectError, error.status, retryProjectButton);
+  }
+}
+
+function clearProjectDetail() {
+  projectDetail.hidden = true;
+  projectActions.hidden = true;
+  document.title = "Proyecto";
+  renderClient(null);
+  for (const field of projectDetail.querySelectorAll(
+    "ul, #project-name, #project-description, #project-status",
+  )) {
+    field.replaceChildren();
+  }
+  for (const button of projectActions.querySelectorAll("button")) {
+    button.onclick = null;
+    button.disabled = false;
+  }
 }
 
 function renderProjectHeaderDetails(project) {
@@ -180,10 +213,20 @@ function configureEditAction(project, currentUser, canModifyProject) {
   editButton.onclick = async () => {
     if (document.querySelector(".modal-overlay")) return;
 
-    const modal = await createEditModalProject(project, (savedProject) =>
-      renderProject(savedProject, currentUser),
-    );
-    document.body.append(modal);
+    const { signal } = getPageRequestOptions();
+    try {
+      const modal = await createEditModalProject(project, (savedProject) => {
+        if (!signal.aborted) renderProject(savedProject, currentUser);
+      });
+      if (!signal.aborted) document.body.append(modal);
+    } catch (error) {
+      if (signal.aborted) return;
+      showNotification({
+        type: "error",
+        title: "No se ha podido abrir la edición del proyecto",
+        message: error.message,
+      });
+    }
   };
 }
 
@@ -192,17 +235,19 @@ function configureFavoriteAction(project) {
   updateFavoriteButton(favoriteButton, project.is_favorite);
 
   favoriteButton.onclick = async () => {
+    const { signal } = getPageRequestOptions();
     favoriteButton.disabled = true;
     const wasFavorite = project.is_favorite;
 
     try {
       await updateFavoriteStatus(project, wasFavorite);
+      if (signal.aborted) return;
       showFavoriteSuccessNotification(wasFavorite);
       updateFavoriteButton(favoriteButton, project.is_favorite);
     } catch (error) {
-      showFavoriteErrorNotification(wasFavorite, error);
+      if (!signal.aborted) showFavoriteErrorNotification(wasFavorite, error);
     } finally {
-      favoriteButton.disabled = false;
+      if (!signal.aborted) favoriteButton.disabled = false;
     }
   };
 }
@@ -257,6 +302,7 @@ function configureDeleteAction(project, canModifyProject) {
   deleteButton.onclick = () => {
     if (document.querySelector(".confirm-overlay")) return;
 
+    const { signal } = getPageRequestOptions();
     const confirmModal = createConfirmModal(
       "Borrar proyecto",
       `¿Estás seguro de que deseas borrar el proyecto "${project.name}"?
@@ -264,7 +310,7 @@ function configureDeleteAction(project, canModifyProject) {
       async () => {
         await deleteProjectById(project.id);
         setTimeout(() => {
-          window.location.href = "../index.html";
+          if (!signal.aborted) window.location.href = "../index.html";
         }, 2000);
       },
     );
