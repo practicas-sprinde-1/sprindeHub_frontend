@@ -1,7 +1,7 @@
 import { getClientById, getClients } from "../api/client.api.js";
 import { getProfileForProtectedPage, modifyPassword } from "../api/profile.api.js";
 import { getRelationshipByUser } from "../api/user_client.api.js";
-import { createHeader } from "../components/header.js";
+import { createHeader, getPageRequestOptions } from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
 import { createEditProfileModal } from "../features/profile-edit-modal.js";
 
@@ -9,54 +9,65 @@ const MIN_PASSWORD_LENGTH = 10;
 
 const currentUser = await getProfileForProtectedPage();
 const headerContainer = document.querySelector("#header-container");
+const clientsList = document.querySelector("#user-list-clients");
+const clientsStatus = document.querySelector("#user-clients-status");
+const retryClientsButton = document.querySelector("#retry-user-clients");
 
 if (currentUser) {
-  headerContainer.append(createHeader(currentUser, "./profile.html"));
+  const header = createHeader(currentUser, "./profile.html", loadUserClients);
+  headerContainer.append(header);
+  retryClientsButton.addEventListener("click", loadUserClients);
   renderUserDetails(currentUser);
-  renderUserClients(currentUser);
+  loadUserClients();
   registerProfileActions(currentUser);
 }
 
-async function renderUserClients(user) {
-  const clientsList = document.querySelector("#user-list-clients");
+async function loadUserClients() {
+  const requestOptions = getPageRequestOptions();
+  const { signal } = requestOptions;
+  if (signal.aborted) return;
   clientsList.replaceChildren();
+  clientsStatus.textContent = "Cargando clientes...";
+  clientsStatus.hidden = false;
+  retryClientsButton.hidden = true;
 
   try {
-    const clients = await getClientsForUser(user);
+    const clients = await getClientsForUser(currentUser, requestOptions);
+    if (signal.aborted) return;
     renderClients(clientsList, clients);
+    clientsStatus.hidden = true;
   } catch {
-    showNotification({
-      type: "error",
-      title: "No se han podido cargar los clientes",
-      message: "Recarga la página para volver a intentarlo.",
-    });
+    if (signal.aborted) return;
+    clientsList.replaceChildren();
+    clientsStatus.textContent = "No se han podido cargar los clientes.";
+    retryClientsButton.hidden = false;
   }
 }
 
-async function getClientsForUser(user) {
+async function getClientsForUser(user, requestOptions) {
   if (user.role !== "ADMIN") {
-    return getAccessibleClients();
+    return getAccessibleClients(requestOptions);
   }
 
-  const relationships = await getRelationshipByUser(user.id);
+  const relationships = await getRelationshipByUser(user.id, requestOptions);
   const clients = [];
 
   for (const relationship of relationships) {
-    const client = await getClientById(relationship.client_id);
+    const client = await getClientById(relationship.client_id, requestOptions);
     clients.push(client);
   }
 
   return clients;
 }
 
-async function getAccessibleClients() {
+async function getAccessibleClients(requestOptions) {
   const clients = [];
 
   for (const entity of ["clients", "clients/archived"]) {
     let offset = 0;
     let total;
     do {
-      const page = await getClients(entity, 100, offset);
+      const page = await getClients(entity, 100, offset, "", requestOptions);
       clients.push(...page.items);
       offset += page.limit;
       total = page.total;

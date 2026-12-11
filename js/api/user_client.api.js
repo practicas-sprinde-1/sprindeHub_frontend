@@ -30,9 +30,10 @@ export async function getRelationshipByClient(clientId) {
   );
 }
 
-export async function getRelationshipByUser(userId) {
+export async function getRelationshipByUser(userId, options) {
   return getData(
     `${API_BASE_URL}/admin/user-clients/${userId}`,
     "No se han podido cargar las relaciones del usuario",
+    options,
   );
 }
