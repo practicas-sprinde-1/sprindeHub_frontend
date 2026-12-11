@@ -1,5 +1,9 @@
 import { requireCachedUser } from "../api/methods.js";
-import { createHeader } from "../components/header.js";
+import {
+  closePageOverlays,
+  createHeader,
+  getPageRequestOptions,
+} from "../components/header.js";
 import { createPaginatedList } from "../components/paginated-list.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
 import { createEditModalClient } from "../features/client-edit-modal.js";
@@ -22,6 +26,7 @@ const currentUser = requireCachedUser();
 
 const clientDetail = document.querySelector("#client-detail");
 const clientError = document.querySelector("#client-error");
+const retryClientButton = document.querySelector("#retry-client-detail");
 const clientActions = document.querySelector(".client-actions");
 const clientId = Number(new URLSearchParams(window.location.search).get("id"));
 
@@ -30,6 +35,7 @@ const projectsPagination = createPaginatedList({
   status: document.querySelector("#client-projects-status"),
   label: "Páginas de proyectos",
   loadPage: loadProjectsPage,
+  getRequestOptions: getPageRequestOptions,
   createItem: createProjectListItem,
   emptyMessage: "No se han encontrado proyectos asociados",
   errorMessage: "No se han podido cargar los proyectos del cliente.",
@@ -39,63 +45,113 @@ const tagsPagination = createPaginatedList({
   list: document.querySelector("#client-list-tags"),
   status: document.querySelector("#client-tags-status"),
   label: "Páginas de dispositivos",
-  loadPage: (page) => getClientTagsPage(clientId, page),
+  loadPage: (page, options) => getClientTagsPage(clientId, page, options),
+  getRequestOptions: getPageRequestOptions,
   createItem: createTagListItem,
   emptyMessage: "Este cliente no tiene dispositivos asociados.",
   errorMessage: "No se han podido cargar los dispositivos del cliente.",
 });
 
 if (currentUser) {
-  document
-    .querySelector("#header-container")
-    .append(createHeader(currentUser, "./profile.html"));
+  const header = createHeader(
+    currentUser,
+    "./profile.html",
+    refreshRestoredClient,
+  );
+  document.querySelector("#header-container").append(header);
+  retryClientButton.addEventListener("click", loadClientDetail);
+  window.addEventListener("pagehide", () => {
+    document.title = "Cliente";
+  });
   await loadClientDetail();
 }
 
+function refreshRestoredClient() {
+  closePageOverlays();
+  return loadClientDetail();
+}
+
 async function loadClientDetail() {
+  const requestOptions = getPageRequestOptions();
+  const { signal } = requestOptions;
+  if (signal.aborted) return;
+  clearClientDetail();
+  clientError.hidden = true;
+  retryClientButton.hidden = true;
+
   if (!Number.isInteger(clientId) || clientId < 1) {
-    renderDetailError(clientError, 404);
-    return;
-  }
-
-  let client;
-  try {
-    client = await getClientById(clientId);
-  } catch (error) {
-    renderDetailError(clientError, error.status);
-    return;
-  }
-  if (!client) {
-    renderDetailError(clientError, 404);
+    renderDetailError(clientError, 404, retryClientButton);
     return;
   }
 
   try {
+    const client = await getClientById(clientId, requestOptions);
+    if (signal.aborted) return;
+    if (!client) {
+      renderDetailError(clientError, 404, retryClientButton);
+      return;
+    }
+
+    const relationsError = await renderClient(client, requestOptions);
+    if (signal.aborted) return;
+    if (relationsError) throw relationsError;
+
     clientDetail.hidden = false;
-    await renderClient(client);
     clientActions.hidden = false;
     showCreatedClientBackupNotice(client.id);
   } catch (error) {
-    clientDetail.hidden = true;
-    clientActions.hidden = true;
-    renderDetailError(clientError, error.status === 401 ? 401 : undefined);
+    if (signal.aborted) return;
+    clearClientDetail();
+    renderDetailError(clientError, error.status, retryClientButton);
   }
 }
 
-async function renderClient(clientData) {
+function clearClientDetail() {
+  clientDetail.hidden = true;
+  clientActions.hidden = true;
+  document.title = "Cliente";
+  projectsPagination.clear();
+  tagsPagination.clear();
+  for (const field of clientDetail.querySelectorAll(
+    "#client-title, #client-status, #client-cif, #client-phone, " +
+      "#assign-users, #client-users-status, [data-backup-status]",
+  )) {
+    field.textContent = "";
+  }
+  const backupActions = clientDetail.querySelector(".client-backup-actions");
+  backupActions.hidden = true;
+  for (const button of document.querySelectorAll(
+    ".client-actions button, .client-backup-actions button",
+  )) {
+    button.onclick = null;
+    button.disabled = false;
+  }
+}
+
+async function renderClient(clientData, requestOptions) {
+  const { signal } = requestOptions;
+  if (signal.aborted) return null;
+
+  const [projectsError, tagsError] = await Promise.all([
+    projectsPagination.load(),
+    tagsPagination.load(),
+  ]);
+  if (signal.aborted) return null;
+
   renderClientInformation(clientData);
   configureClientBackupActions(clientData, currentUser?.role, () =>
-    reloadClient(clientData.id),
+    reloadClient(clientData.id, requestOptions),
   );
-  await Promise.all([projectsPagination.load(), tagsPagination.load()]);
   configureEditAction(clientData);
   configureFavoriteAction(clientData);
   configureDeleteAction(clientData);
+  return projectsError ?? tagsError;
 }
 
-async function reloadClient(clientId) {
-  const clientData = await getClientById(clientId);
-  await renderClient(clientData);
+async function reloadClient(clientId, requestOptions) {
+  if (requestOptions.signal.aborted) return;
+  const clientData = await getClientById(clientId, requestOptions);
+  await renderClient(clientData, requestOptions);
 }
 
 function renderClientInformation(clientData) {
@@ -110,10 +166,15 @@ function renderClientInformation(clientData) {
   status.classList.toggle("client-status--inactive", !clientData.is_active);
 }
 
-async function loadProjectsPage(page) {
+async function loadProjectsPage(page, requestOptions) {
   const pageSize = 20;
   const offset = (page - 1) * pageSize;
-  const response = await getProjectByClientId(clientId, pageSize, offset);
+  const response = await getProjectByClientId(
+    clientId,
+    pageSize,
+    offset,
+    requestOptions,
+  );
   return {
     items: response.items,
     hasMore: offset + response.items.length < response.total,
@@ -150,11 +211,16 @@ function configureEditAction(clientData) {
   editButton.onclick = async () => {
     if (document.querySelector(".modal-overlay")) return;
 
+    const requestOptions = getPageRequestOptions();
+    const { signal } = requestOptions;
     editButton.disabled = true;
     try {
-      const modal = await createEditModalClient(clientData, renderClient);
-      document.body.append(modal);
+      const modal = await createEditModalClient(clientData, (savedClient) =>
+        renderClient(savedClient, requestOptions),
+      );
+      if (!signal.aborted) document.body.append(modal);
     } catch (error) {
+      if (signal.aborted) return;
       showNotification({
         type: "error",
         title: "No se ha podido abrir la edición del cliente",
@@ -162,7 +228,7 @@ function configureEditAction(clientData) {
         duration: 7000,
       });
     } finally {
-      editButton.disabled = false;
+      if (!signal.aborted) editButton.disabled = false;
     }
   };
 }
@@ -176,18 +242,20 @@ function configureFavoriteAction(clientData) {
 }
 
 async function toggleFavoriteClient(clientData, favoriteButton) {
+  const { signal } = getPageRequestOptions();
   favoriteButton.disabled = true;
   const wasFavorite = clientData.is_favorite;
 
   try {
     await updateClientFavoriteStatus(clientData.id, wasFavorite);
+    if (signal.aborted) return;
     clientData.is_favorite = !wasFavorite;
     showFavoriteSuccess(wasFavorite);
     updateFavoriteButton(favoriteButton, clientData.is_favorite);
   } catch (error) {
-    showFavoriteError(wasFavorite, error.message);
+    if (!signal.aborted) showFavoriteError(wasFavorite, error.message);
   } finally {
-    favoriteButton.disabled = false;
+    if (!signal.aborted) favoriteButton.disabled = false;
   }
 }
 
@@ -234,19 +302,20 @@ function configureDeleteAction(clientData) {
   deleteButton.onclick = () => {
     if (document.querySelector(".confirm-overlay")) return;
 
+    const { signal } = getPageRequestOptions();
     const confirmModal = createConfirmModal(
       "Borrar cliente",
       `¿Estás seguro de que deseas borrar el cliente "${clientData.name}"?`,
-      () => deleteClientAndRedirect(clientData.id),
+      () => deleteClientAndRedirect(clientData.id, signal),
     );
 
     document.body.append(confirmModal);
   };
 }
 
-async function deleteClientAndRedirect(clientId) {
+async function deleteClientAndRedirect(clientId, signal) {
   await deleteClientById(clientId);
   setTimeout(() => {
-    window.location.href = "./clients.html";
+    if (!signal.aborted) window.location.href = "./clients.html";
   }, 1000);
 }
