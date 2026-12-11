@@ -31,8 +31,8 @@ export async function getPaginatedData(
   return getJson(`${API_BASE_URL}/${entity}?${query}`, errorMessage, options);
 }
 
-export async function getLightData(entity, errorMessage) {
-  return getData(`${API_BASE_URL}/${entity}/light`, errorMessage);
+export async function getLightData(entity, errorMessage, options) {
+  return getData(`${API_BASE_URL}/${entity}/light`, errorMessage, options);
 }
 
 export async function getAdminData(
@@ -137,19 +137,26 @@ async function checkResponse(response, errorMessage) {
 }
 
 export async function requestWithToken(url, options) {
+  const { signal } = options;
+  signal?.throwIfAborted();
   let response = await makeRequest(url, options);
+  signal?.throwIfAborted();
 
   if (response.status === 401) {
+    if (!sessionStorage.getItem("refreshToken")) expireSession();
     try {
-      await refreshAccessToken();
+      await refreshAccessToken(signal);
       response = await makeRequest(url, options);
     } catch (error) {
+      signal?.throwIfAborted();
       if (error.status === 403 && error.detail === "Este usuario está desactivado.") {
         expireSession(DISABLED_ACCOUNT_MESSAGE);
       }
-      expireSession();
+      if (!signal || (error.status >= 400 && error.status < 500)) expireSession();
+      throw error;
     }
 
+    signal?.throwIfAborted();
     if (response.status === 401) {
       expireSession();
     }
@@ -157,6 +164,7 @@ export async function requestWithToken(url, options) {
 
   if (response.status === 403) {
     const data = await getJsonData(response.clone());
+    signal?.throwIfAborted();
     if (data?.detail === DISABLED_ACCOUNT_MESSAGE) {
       expireSession(DISABLED_ACCOUNT_MESSAGE);
     }

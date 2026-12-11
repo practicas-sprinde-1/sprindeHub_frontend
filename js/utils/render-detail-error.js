@@ -1,4 +1,4 @@
-export function renderDetailError(notice, status) {
+export function renderDetailError(notice, status, retryButton) {
   if (status === 401) return;
 
   const messages = {
@@ -8,4 +8,7 @@ export function renderDetailError(notice, status) {
   notice.textContent =
     messages[status] ?? "No se pudo cargar la ficha. Inténtalo de nuevo.";
   notice.hidden = false;
+  if (retryButton) {
+    retryButton.hidden = status === 403 || status === 404;
+  }
 }

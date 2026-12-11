@@ -6,6 +6,7 @@ export function createPaginatedList({
   createItem,
   emptyMessage,
   errorMessage,
+  getRequestOptions,
   canNavigate = () => true,
   onLoadingChange = (isLoading) => {},
 }) {
@@ -33,24 +34,25 @@ export function createPaginatedList({
   }
 
   async function load(page = currentPage) {
-    const request = ++latestRequest;
+    const requestOptions = getRequestOptions?.();
+    const signal = requestOptions?.signal;
+    if (signal?.aborted) return null;
+
+    const requestId = ++latestRequest;
+    const isCurrentRequest = () => requestId === latestRequest && !signal?.aborted;
     isLoading = true;
     onLoadingChange(true);
     updateButtons();
     status.textContent = "Cargando...";
 
     try {
-      let result = await loadPage(page);
+      let result = await loadPage(page, requestOptions);
       // Si se borró el último elemento de la página, vuelve a la anterior.
-      while (
-        result.items.length === 0 &&
-        page > 1 &&
-        request === latestRequest
-      ) {
+      while (result.items.length === 0 && page > 1 && isCurrentRequest()) {
         page -= 1;
-        result = await loadPage(page);
+        result = await loadPage(page, requestOptions);
       }
-      if (request !== latestRequest) return;
+      if (!isCurrentRequest()) return null;
 
       list.replaceChildren(...result.items.map(createItem));
       currentPage = page;
@@ -58,21 +60,35 @@ export function createPaginatedList({
       pageNumber.textContent = `Página ${currentPage}`;
       controls.hidden = currentPage === 1 && !hasMore;
       status.textContent = result.items.length ? "" : emptyMessage;
-    } catch {
-      if (request === latestRequest) status.textContent = errorMessage;
+    } catch (error) {
+      if (!isCurrentRequest()) return null;
+
+      status.textContent = errorMessage;
+      // La ficha también puede mostrar este error cuando carga sus relaciones.
+      return error;
     } finally {
-      if (request === latestRequest) {
+      if (isCurrentRequest()) {
         isLoading = false;
         onLoadingChange(false);
         updateButtons();
       }
     }
+
+    return null;
+  }
+
+  function clear() {
+    latestRequest += 1;
+    isLoading = false;
+    list.replaceChildren();
+    status.textContent = "";
+    controls.hidden = true;
   }
 
   previous.addEventListener("click", () => load(currentPage - 1));
   next.addEventListener("click", () => load(currentPage + 1));
 
-  return { load, updateButtons };
+  return { load, updateButtons, clear };
 }
 
 function createButton(text) {

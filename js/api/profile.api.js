@@ -2,11 +2,11 @@ import { getData, logout, modifyData } from "./methods.js";
 import { API_BASE_URL } from "./config.js";
 import { HttpError } from "../utils/http-error.js";
 
-export async function getProfile() {
+export async function getProfile(options) {
   return getData(
     `${API_BASE_URL}/users/me`,
     "No se ha podido acceder a tu perfil.",
-    { cache: "no-store" },
+    { cache: "no-store", ...options },
   );
 }
 

@@ -9,13 +9,14 @@ import {
 } from "./methods.js";
 import { API_BASE_URL } from "./config.js";
 
-export async function getProjects(entity, limit, offset, search) {
+export async function getProjects(entity, limit, offset, search, options) {
   return getPaginatedData(
     entity,
     limit,
     offset,
     search,
     "No se ha podido obtener los proyectos del servidor. Inténtelo de nuevo más tarde",
+    options,
   );
 }
 
@@ -26,23 +27,35 @@ export async function getLightProjects(entity) {
   );
 }
 
-export async function getArchivedProjects(limit = 20, offset = 0, search = "") {
+export async function getArchivedProjects(
+  limit = 20,
+  offset = 0,
+  search = "",
+  options,
+) {
   return getPaginatedData(
     "projects/archived",
     limit,
     offset,
     search,
     "No se ha podido obtener los proyectos del servidor. Inténtelo de nuevo más tarde",
+    options,
   );
 }
 
-export async function getFavoriteProjects(limit = 20, offset = 0, search = "") {
+export async function getFavoriteProjects(
+  limit = 20,
+  offset = 0,
+  search = "",
+  options,
+) {
   return getPaginatedData(
     "projects/favorites",
     limit,
     offset,
     search,
     "No se han podido obtener los proyectos favoritos.",
+    options,
   );
 }
 
@@ -60,20 +73,27 @@ export async function unfavoriteProject(projectId) {
   );
 }
 
-export async function getProjectById(id) {
+export async function getProjectById(id, options) {
   return getData(
     `${API_BASE_URL}/projects/${id}`,
     "No se ha podido obtener el proyecto con ese id",
+    options,
   );
 }
 
-export async function getProjectByClientId(clientId, limit = 20, offset = 0) {
+export async function getProjectByClientId(
+  clientId,
+  limit = 20,
+  offset = 0,
+  options,
+) {
   return getPaginatedData(
     `projects/client/${clientId}`,
     limit,
     offset,
     "",
     "No se han podido obtener los proyectos del cliente",
+    options,
   );
 }
 

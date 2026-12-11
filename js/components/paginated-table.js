@@ -63,9 +63,16 @@ export function createPaginatedTable(options) {
     nextPageButton.disabled = tableState.currentPage >= totalPages;
   }
 
-  async function load(page = tableState.currentPage) {
-    latestRequestId += 1;
-    const requestId = latestRequestId;
+  async function load(
+    page = tableState.currentPage,
+    requestOptions = options.getRequestOptions?.(),
+  ) {
+    const signal = requestOptions?.signal;
+    if (signal?.aborted) return;
+
+    const requestId = ++latestRequestId;
+    const isCurrentRequest = () =>
+      requestId === latestRequestId && !signal?.aborted;
     const pageSize = tableState.pageSize;
     const offset = (page - 1) * pageSize;
 
@@ -81,27 +88,18 @@ export function createPaginatedTable(options) {
         offset: offset,
         search: tableState.search,
         filters: tableState.filters,
+        requestOptions,
       });
 
       // Si el usuario ha pedido otros datos, esta respuesta ya no se muestra.
-      if (requestId !== latestRequestId) {
+      if (!isCurrentRequest()) {
         return;
       }
 
       const items = response.items;
-      let totalRecords = null;
-      let responsePageSize = pageSize;
-      let responseOffset = offset;
-
-      if (response.total !== undefined) {
-        totalRecords = response.total;
-      }
-      if (response.limit !== undefined) {
-        responsePageSize = response.limit;
-      }
-      if (response.offset !== undefined) {
-        responseOffset = response.offset;
-      }
+      const totalRecords = response.total ?? null;
+      const responsePageSize = response.limit ?? pageSize;
+      const responseOffset = response.offset ?? offset;
 
       // Si el offset supera el total de registros, se recalcula la nueva última página válida.
       if (
@@ -109,23 +107,20 @@ export function createPaginatedTable(options) {
         responseOffset > 0 &&
         responseOffset >= totalRecords
       ) {
-        let lastPage = Math.ceil(totalRecords / responsePageSize);
-        if (lastPage === 0) {
-          lastPage = 1;
-        }
-        return load(lastPage);
+        const lastPage = Math.max(1, Math.ceil(totalRecords / responsePageSize));
+        return load(lastPage, requestOptions);
       }
 
       // Si no hay información de registros, te redirige a una página anterior
       if (totalRecords === null && responseOffset > 0 && items.length === 0) {
-        return load(page - 1);
+        return load(page - 1, requestOptions);
       }
 
       const rows = [];
       for (const item of items) {
-        const row = await options.createRow(item);
+        const row = await options.createRow(item, requestOptions);
 
-        if (requestId !== latestRequestId) {
+        if (!isCurrentRequest()) {
           return;
         }
 
@@ -138,27 +133,41 @@ export function createPaginatedTable(options) {
       tableState.pageSize = responsePageSize;
       tableState.totalItems = totalRecords;
       tableState.loadedItems = items.length;
+      options.onLoadSuccess?.(items, tableState.search);
     } catch (error) {
-      if (requestId !== latestRequestId) {
+      if (!isCurrentRequest()) {
         return;
       }
 
       if (options.onLoadError) {
+        pageInformation.textContent = "";
         options.onLoadError(error);
-      } else {
-        showNotification({
-          type: "error",
-          title: options.errorTitle,
-          message: error.message,
-        });
+        return;
       }
+
+      showNotification({
+        type: "error",
+        title: options.errorTitle,
+        message: error.message,
+      });
     } finally {
-      if (requestId === latestRequestId && options.onLoadEnd !== undefined) {
-        options.onLoadEnd();
-      }
+      if (isCurrentRequest()) options.onLoadEnd?.();
     }
 
-    updatePagination();
+    if (isCurrentRequest()) updatePagination();
+  }
+
+  function reload() {
+    searchInput.value = readSearchFromUrl();
+    pageInformation.textContent = "";
+
+    if (getNormalizedSearch() !== tableState.search) {
+      return resetTable();
+    }
+
+    clearTimeout(searchTimeout);
+    tableBody.replaceChildren();
+    return load();
   }
 
   function resetTable() {
@@ -210,32 +219,32 @@ export function createPaginatedTable(options) {
     resetTable();
   }
 
-  async function showPreviousPage() {
-    if (previousPageButton.disabled) {
-      return;
-    }
+  async function changePage(page, button) {
+    if (button.disabled) return;
 
-    await load(tableState.currentPage - 1);
-    window.scrollTo(0, 0);
-  }
-
-  async function showNextPage() {
-    if (nextPageButton.disabled) {
-      return;
-    }
-
-    await load(tableState.currentPage + 1);
+    const requestOptions = options.getRequestOptions?.();
+    await load(page, requestOptions);
+    if (requestOptions?.signal?.aborted) return;
     window.scrollTo(0, 0);
   }
 
   searchInput.addEventListener("input", handleSearchInput);
-  window.addEventListener("pageshow", restoreSearchFromUrl);
-  recordsPerPageSelect.addEventListener("change", handlePageSizeChange);
-  previousPageButton.addEventListener("click", showPreviousPage);
-  nextPageButton.addEventListener("click", showNextPage);
+  window.addEventListener("pagehide", () => clearTimeout(searchTimeout));
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted && options.getRequestOptions) {
+      // La cabecera comprueba la sesión antes de recargar la tabla.
+      return;
+    }
 
-  return {
-    load: load,
-    setFilters: setFilters,
-  };
+    restoreSearchFromUrl();
+  });
+  recordsPerPageSelect.addEventListener("change", handlePageSizeChange);
+  previousPageButton.addEventListener("click", () => {
+    changePage(tableState.currentPage - 1, previousPageButton);
+  });
+  nextPageButton.addEventListener("click", () => {
+    changePage(tableState.currentPage + 1, nextPageButton);
+  });
+
+  return { load, reload, setFilters };
 }

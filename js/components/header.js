@@ -26,7 +26,25 @@ const NAVIGATION_ITEMS = [
   { className: "main-header-logs", label: "Registros", pageName: "logs.html" },
 ];
 
+let pageRequestController = new AbortController();
+
 loadTheme();
+
+export function getPageRequestOptions() {
+  return { signal: pageRequestController.signal, cache: "no-store" };
+}
+
+export function closePageOverlays() {
+  for (const dialog of document.querySelectorAll("dialog[open]")) {
+    dialog.close();
+    dialog.remove();
+  }
+  for (const overlay of document.querySelectorAll(
+    ".modal-overlay, .confirm-overlay, #notifications",
+  )) {
+    overlay.remove();
+  }
+}
 
 export function createHeader(user, profileUrl, onRestore) {
   protectRestoredPage(user, onRestore);
@@ -42,63 +60,83 @@ export function createHeader(user, profileUrl, onRestore) {
 
 function protectRestoredPage(user, onRestore) {
   const { body } = document;
-  const previousDisplay = body.style.display;
-  let navigation = 0;
+  const errorDialog = createRestoreErrorDialog(restorePage);
 
   window.addEventListener("pagehide", () => {
-    navigation += 1;
-    body.style.display = "none";
+    hidePage();
+    pageRequestController.abort();
   });
 
-  window.addEventListener("pageshow", async (event) => {
-    if (!event.persisted) return;
+  window.addEventListener("pageshow", ({ persisted }) => {
+    if (!persisted) return;
 
-    const restoredNavigation = navigation;
+    pageRequestController = new AbortController();
+    restorePage();
+  });
+
+  function hidePage() {
+    body.classList.add("restoring-page");
+    errorDialog.close();
+    errorDialog.remove();
+  }
+
+  async function restorePage() {
+    const requestOptions = getPageRequestOptions();
+    const { signal } = requestOptions;
+    if (signal.aborted) return;
+
+    hidePage();
     const refreshToken = sessionStorage.getItem("refreshToken");
+
     if (!sessionStorage.getItem("accessToken") && !refreshToken) {
       logout();
       return;
     }
 
-    let activeUser;
     try {
-      activeUser = await getProfile();
-    } catch (error) {
-      if (navigation === restoredNavigation && error.status !== 401) {
+      const activeUser = await getProfile(requestOptions);
+      if (signal.aborted) return;
+
+      if (!sessionStorage.getItem("accessToken")) {
         logout();
-      }
-      return;
-    }
-
-    if (navigation !== restoredNavigation) return;
-
-    if (!sessionStorage.getItem("accessToken")) {
-      logout();
-      return;
-    }
-
-    if (
-      activeUser.id !== user.id ||
-      activeUser.role !== user.role ||
-      sessionStorage.getItem("refreshToken") !== refreshToken
-    ) {
-      sessionStorage.setItem("userInfo", JSON.stringify(activeUser));
-      window.location.reload();
-      return;
-    }
-
-    if (onRestore) {
-      await onRestore();
-      if (
-        navigation !== restoredNavigation ||
-        !sessionStorage.getItem("accessToken")
-      ) {
         return;
       }
-    }
 
-    body.style.display = previousDisplay;
-  });
+      const sessionChanged =
+        activeUser.id !== user.id ||
+        activeUser.role !== user.role ||
+        sessionStorage.getItem("refreshToken") !== refreshToken;
+      if (sessionChanged) {
+        sessionStorage.setItem("userInfo", JSON.stringify(activeUser));
+        window.location.reload();
+        return;
+      }
+
+      if (onRestore) await onRestore();
+      if (signal.aborted || !sessionStorage.getItem("accessToken")) return;
+
+      body.classList.remove("restoring-page");
+    } catch (error) {
+      if (signal.aborted || error.status === 401) return;
+
+      body.append(errorDialog);
+      errorDialog.showModal();
+    }
+  }
+}
+
+function createRestoreErrorDialog(retry) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "page-restore-error";
+  dialog.setAttribute("aria-label", "Error al actualizar la página");
+  dialog.addEventListener("cancel", (event) => event.preventDefault());
+
+  const message = document.createElement("p");
+  message.textContent = "No se ha podido actualizar la página.";
+  const button = createButton("page-restore-retry", "Reintentar");
+  button.addEventListener("click", retry);
+  dialog.append(message, button);
+  return dialog;
 }
 
 function loadTheme() {

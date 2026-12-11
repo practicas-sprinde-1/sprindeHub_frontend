@@ -7,31 +7,38 @@ import {
 } from "./methods.js";
 import { API_BASE_URL } from "./config.js";
 
-export async function getTags(limit = 20, offset = 0, search = "") {
+export async function getTags(limit = 20, offset = 0, search = "", options) {
   return getPaginatedData(
     "tags",
     limit,
     offset,
     search,
     "No se han podido obtener los dispositivos.",
+    options,
   );
 }
 
-export async function getTagsByClientId(clientId, limit = 100, offset = 0) {
+export async function getTagsByClientId(
+  clientId,
+  limit = 100,
+  offset = 0,
+  options,
+) {
   return getPaginatedData(
     `tags/client/${clientId}`,
     limit,
     offset,
     "",
     "No se han podido obtener los dispositivos del cliente.",
+    options,
   );
 }
 
-export async function getClientTagsPage(clientId, page) {
+export async function getClientTagsPage(clientId, page, options) {
   const pageSize = 20;
   const offset = (page - 1) * pageSize;
   // La API no devuelve el total. Un registro extra indica si hay otra página.
-  const tags = await getTagsByClientId(clientId, pageSize + 1, offset);
+  const tags = await getTagsByClientId(clientId, pageSize + 1, offset, options);
   return { items: tags.slice(0, pageSize), hasMore: tags.length > pageSize };
 }
 

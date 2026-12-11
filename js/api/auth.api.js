@@ -26,7 +26,7 @@ async function sendCredentials(url, credentials, errorMessage) {
   return response.json();
 }
 
-export async function refreshAccessToken() {
+export async function refreshAccessToken(signal) {
   const refreshToken = sessionStorage.getItem("refreshToken");
 
   if (!refreshToken) {
@@ -40,6 +40,7 @@ export async function refreshAccessToken() {
   const response = await sendRequest(
     `${API_BASE_URL}/auth/refresh`,
     refreshTokenData,
+    signal,
   );
 
   if (!response.ok) {
@@ -47,22 +48,25 @@ export async function refreshAccessToken() {
   }
 
   const tokenData = await response.json();
+  signal?.throwIfAborted();
 
   sessionStorage.setItem("accessToken", tokenData.access_token);
 
   return tokenData.access_token;
 }
 
-async function sendRequest(url, data) {
+async function sendRequest(url, data, signal) {
   try {
     return await fetch(url, {
       method: "POST",
+      signal,
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(data),
     });
   } catch {
+    signal?.throwIfAborted();
     throw new Error("No se ha podido conectar con el servidor.");
   }
 }

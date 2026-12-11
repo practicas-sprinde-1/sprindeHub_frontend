@@ -9,43 +9,49 @@ import {
 } from "./methods.js";
 import { API_BASE_URL } from "./config.js";
 
-export async function getClients(entity, limit, offset, search) {
+export async function getClients(entity, limit, offset, search, options) {
   return getPaginatedData(
     entity,
     limit,
     offset,
     search,
     "No se ha podido obtener los clientes del servidor. Inténtelo de nuevo más tarde",
-    { cache: "no-store" },
+    { cache: "no-store", ...options },
   );
 }
 
-export async function getLightClients(entity) {
+export async function getLightClients(entity, options) {
   return getLightData(
     entity,
     "No se han podido obtener los clientes del servidor. Inténtelo de nuevo más tarde",
+    options,
   );
 }
 
-export async function getArchivedClients(limit, offset, search) {
+export async function getArchivedClients(limit, offset, search, options) {
   return getPaginatedData(
     "clients/archived",
     limit,
     offset,
     search,
     "No se ha podido obtener los clientes del servidor. Inténtelo de nuevo más tarde",
-    { cache: "no-store" },
+    { cache: "no-store", ...options },
   );
 }
 
-export async function getFavoriteClients(limit = 20, offset = 0, search = "") {
+export async function getFavoriteClients(
+  limit = 20,
+  offset = 0,
+  search = "",
+  options,
+) {
   return getPaginatedData(
     "clients/favorites",
     limit,
     offset,
     search,
     "No se han podido obtener los clientes favoritos.",
-    { cache: "no-store" },
+    { cache: "no-store", ...options },
   );
 }
 
@@ -63,10 +69,11 @@ export async function unfavoriteClient(clientId) {
   );
 }
 
-export async function getClientById(id) {
+export async function getClientById(id, options) {
   return getData(
     `${API_BASE_URL}/clients/${id}`,
     "No se ha podido obtener el cliente con ese id",
+    options,
   );
 }
 
