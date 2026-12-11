@@ -1,7 +1,7 @@
 import { getLightClients } from "../api/client.api.js";
 import { requireCachedUser } from "../api/methods.js";
 import { setFullProject } from "../api/project.api.js";
-import { createHeader } from "../components/header.js";
+import { createHeader, getPageRequestOptions } from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
 
 start();
@@ -10,18 +10,19 @@ function start() {
   const cachedUser = requireCachedUser();
   if (!cachedUser) return;
 
-  document
-    .querySelector("#header-container")
-    .append(createHeader(cachedUser, "./profile.html"));
-
-  configureProjectForm(document.querySelector("#project-form"));
+  const form = document.querySelector("#project-form");
+  const loadExistingClients = configureProjectForm(form);
+  document.querySelector("#header-container").append(
+    createHeader(cachedUser, "./profile.html", loadExistingClients),
+  );
 }
 
 export function configureProjectForm(form) {
-  configureClientSelection(form);
+  const loadExistingClients = configureClientSelection(form);
   configureCollectionSections(form);
   form.noValidate = true;
   form.addEventListener("submit", (event) => submitProject(event, form));
+  return loadExistingClients;
 }
 
 function configureCollectionSections(form) {
@@ -42,6 +43,9 @@ function configureCollectionSections(form) {
 
 async function submitProject(event, form) {
   event.preventDefault();
+  const clientSelect = form.elements["existing-client-id"];
+  if (clientSelect.required && clientSelect.disabled) return;
+  const { signal } = getPageRequestOptions();
 
   if (!validateRequiredFields(form)) {
     return;
@@ -54,8 +58,9 @@ async function submitProject(event, form) {
 
   try {
     await setFullProject(buildProjectData(form));
-    window.location.href = "../index.html";
+    if (!signal.aborted) window.location.href = "../index.html";
   } catch (error) {
+    if (signal.aborted) return;
     showNotification({
       type: "error",
       title: "No se pudo guardar el proyecto",
@@ -140,49 +145,69 @@ function getCollectionData(form, collectionName) {
 
 function configureClientSelection(form) {
   const clientSection = getClientSection(form);
-  let clients = [];
+  const { existingClientSelect, useExistingClientButton, retryButton, status } =
+    clientSection;
+  const submitButton = form.querySelector("#save-project");
+  let selectedClientId = "";
 
   clientSection.cancelSelectionButton.addEventListener("click", () => {
+    selectedClientId = "";
     showNewClientFields(clientSection);
+    updateSubmitButton();
   });
 
   clientSection.useExistingClientButton.addEventListener("click", () => {
     showExistingClientSelect(clientSection);
+    updateSubmitButton();
   });
 
-  clientSection.existingClientSelect.addEventListener("change", () => {
-    const selectedClientId = Number(clientSection.existingClientSelect.value);
-    const selectedClient = clients.find(
-      (client) => client.id === selectedClientId,
-    );
+  retryButton.addEventListener("click", loadExistingClients);
+  loadExistingClients();
+  return loadExistingClients;
 
-    if (!selectedClient) return;
-
-    form.elements["client-name"].value = selectedClient.name;
-  });
-
-  const { existingClientSelect, useExistingClientButton, retryButton, status } =
-    clientSection;
-
-  retryButton.addEventListener("click", loadClients);
-  loadClients();
-
-  async function loadClients() {
-    retryButton.disabled = true;
+  async function loadExistingClients() {
+    const requestOptions = getPageRequestOptions();
+    const { signal } = requestOptions;
+    if (signal.aborted) return;
+    if (!existingClientSelect.disabled) {
+      selectedClientId = existingClientSelect.value;
+    }
+    existingClientSelect.replaceChildren(new Option("Selecciona un cliente", ""));
+    existingClientSelect.disabled = true;
+    useExistingClientButton.disabled = true;
+    retryButton.hidden = true;
+    updateSubmitButton();
     status.textContent = "Cargando clientes existentes…";
 
     try {
-      clients = await loadAvailableClients();
+      const clients = await loadAvailableClients(requestOptions);
+      if (signal.aborted) return;
+
       populateClientSelect(existingClientSelect, clients);
-      useExistingClientButton.disabled = false;
-      retryButton.hidden = true;
+      const selectionAvailable = clients.some(
+        (client) => String(client.id) === selectedClientId,
+      );
       status.textContent = "";
+      if (selectedClientId && !selectionAvailable) {
+        selectedClientId = "";
+        status.textContent =
+          "El cliente seleccionado ya no está disponible. Selecciona otro cliente.";
+      }
+
+      existingClientSelect.value = selectedClientId;
+      existingClientSelect.disabled = false;
+      useExistingClientButton.disabled = false;
+      updateSubmitButton();
     } catch {
+      if (signal.aborted) return;
       status.textContent = "No se han podido cargar los clientes existentes.";
       retryButton.hidden = false;
-    } finally {
-      retryButton.disabled = false;
     }
+  }
+
+  function updateSubmitButton() {
+    submitButton.disabled =
+      existingClientSelect.required && existingClientSelect.disabled;
   }
 }
 
@@ -223,8 +248,8 @@ function showExistingClientSelect(clientSection) {
   });
 }
 
-async function loadAvailableClients() {
-  const clients = await getLightClients("clients");
+async function loadAvailableClients(requestOptions) {
+  const clients = await getLightClients("clients", requestOptions);
 
   return clients.filter((client) => client.id && client.name);
 }
