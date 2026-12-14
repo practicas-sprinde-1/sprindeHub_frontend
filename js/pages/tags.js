@@ -1,4 +1,4 @@
-import { requireCachedUser } from "../api/methods.js";
+import { getProfileForProtectedPage } from "../api/profile.api.js";
 import { deleteTag, getTags } from "../api/tag.api.js";
 import { getClientById, getLightClients } from "../api/client.api.js";
 import {
@@ -12,6 +12,7 @@ import { openNewTagModal } from "../features/tag-create-modal.js";
 import { createEditTagModal } from "../features/tag-edit-modal.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
 import { showNotification } from "../components/notifications.js";
+import { hasWriterRole } from "../utils/writer-role.js";
 
 const headerContainer = document.querySelector("#header-container");
 const tableBody = document.querySelector("#tags-table-body");
@@ -32,41 +33,67 @@ let selectedTag = null;
 let isLoadingTags = false;
 let isTagActionInProgress = false;
 
-const currentUser = requireCachedUser();
+let currentUser;
+let tagsTable;
 
-const tagsTable = currentUser && createPaginatedTable({
-  tableBody,
-  searchInput,
-  recordsPerPageSelect,
-  previousPageButton,
-  nextPageButton,
-  pageInformation,
-  loadPage: loadTagsPage,
-  createRow: createTagRow,
-  getRequestOptions: getPageRequestOptions,
-  onLoad: () => {
-    isLoadingTags = true;
-    retryTagsButton.hidden = true;
-    clearTagSelection();
-    updateTagActionButtons();
-    showTableStatus("Cargando dispositivos...");
-  },
-  onLoadSuccess: updateTableStatus,
-  onLoadError: () => {
-    tableBody.replaceChildren();
-    showTableStatus("No se han podido cargar los dispositivos.");
-    retryTagsButton.hidden = false;
-  },
-  onLoadEnd: () => {
-    isLoadingTags = false;
-    updateTagActionButtons();
-  },
+retryTagsButton.addEventListener("click", () => {
+  if (currentUser) {
+    loadTags();
+  } else {
+    start();
+  }
 });
 
-if (currentUser) {
+await start();
+
+async function start() {
+  retryTagsButton.hidden = true;
+
+  try {
+    currentUser = await getProfileForProtectedPage();
+  } catch {
+    showTableStatus("No se ha podido comprobar la sesión.");
+    retryTagsButton.hidden = false;
+    return;
+  }
+
+  if (!currentUser) return;
+
+  configureTagsTable();
   configureHeader();
   registerEventListeners();
   await loadTags();
+}
+
+function configureTagsTable() {
+  tagsTable = createPaginatedTable({
+    tableBody,
+    searchInput,
+    recordsPerPageSelect,
+    previousPageButton,
+    nextPageButton,
+    pageInformation,
+    loadPage: loadTagsPage,
+    createRow: createTagRow,
+    getRequestOptions: getPageRequestOptions,
+    onLoad: () => {
+      isLoadingTags = true;
+      retryTagsButton.hidden = true;
+      clearTagSelection();
+      updateTagActionButtons();
+      showTableStatus("Cargando dispositivos...");
+    },
+    onLoadSuccess: updateTableStatus,
+    onLoadError: () => {
+      tableBody.replaceChildren();
+      showTableStatus("No se han podido cargar los dispositivos.");
+      retryTagsButton.hidden = false;
+    },
+    onLoadEnd: () => {
+      isLoadingTags = false;
+      updateTagActionButtons();
+    },
+  });
 }
 
 function configureHeader() {
@@ -75,12 +102,15 @@ function configureHeader() {
 }
 
 function registerEventListeners() {
-  retryTagsButton.addEventListener("click", loadTags);
   if (currentUser.role === "ADMIN") {
     createClientButton.hidden = false;
     createClientButton.addEventListener("click", openCreateClientModal);
   }
 
+  if (!hasWriterRole(currentUser)) return;
+  createTagButton.hidden = false;
+  editTagButton.hidden = false;
+  deleteTagButton.hidden = false;
   createTagButton.addEventListener("click", openCreateTagModal);
   editTagButton.addEventListener("click", openEditTagModal);
   deleteTagButton.addEventListener("click", openDeleteTagConfirmation);
@@ -210,6 +240,7 @@ function clearTagSelection() {
 }
 
 function updateTagActionButtons() {
+  if (!hasWriterRole(currentUser)) return;
   const shouldDisableTagActions = isLoadingTags || isTagActionInProgress;
   const isClientArchived = selectedTag?.client.is_active === false;
   editTagButton.disabled = shouldDisableTagActions || isClientArchived;

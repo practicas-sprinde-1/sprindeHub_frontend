@@ -1,4 +1,4 @@
-import { requireCachedUser } from "../api/methods.js";
+import { getProfileForProtectedPage } from "../api/profile.api.js";
 import {
   closePageOverlays,
   createHeader,
@@ -17,22 +17,43 @@ import {
   getProjectById,
 } from "../api/project.api.js";
 import { showNotification } from "../components/notifications.js";
+import { hasWriterRole } from "../utils/writer-role.js";
 
-const currentUser = requireCachedUser();
+let currentUser;
 const projectId = getProjectIdFromUrl();
 const projectDetail = document.querySelector("#project-detail");
 const projectActions = document.querySelector(".project-actions");
 const projectError = document.querySelector("#project-error");
 const retryProjectButton = document.querySelector("#retry-project-detail");
 
-if (currentUser) {
+retryProjectButton.addEventListener("click", () => {
+  if (currentUser) {
+    loadProjectDetail();
+  } else {
+    start();
+  }
+});
+
+await start();
+
+async function start() {
+  retryProjectButton.hidden = true;
+
+  try {
+    currentUser = await getProfileForProtectedPage();
+  } catch (error) {
+    renderDetailError(projectError, error.status, retryProjectButton);
+    return;
+  }
+
+  if (!currentUser) return;
+
   const header = createHeader(
     currentUser,
     "./profile.html",
     refreshRestoredProject,
   );
   document.querySelector("#header-container").append(header);
-  retryProjectButton.addEventListener("click", loadProjectDetail);
   window.addEventListener("pagehide", () => {
     document.title = "Proyecto";
   });
@@ -198,8 +219,7 @@ function renderCommandsDocsAndNotes(project) {
 }
 
 function configureProjectActions(project, currentUser) {
-  const canModifyProject =
-    currentUser.role === "ADMIN" || currentUser.role === "USER";
+  const canModifyProject = hasWriterRole(currentUser);
   configureEditAction(project, currentUser, canModifyProject);
   configureFavoriteAction(project);
   configureDeleteAction(project, canModifyProject);
@@ -293,6 +313,7 @@ function showFavoriteErrorNotification(wasFavorite, error) {
 
 function configureDeleteAction(project, canModifyProject) {
   const deleteButton = document.querySelector(".button-delete-project");
+  deleteButton.hidden = !canModifyProject;
   deleteButton.disabled = !canModifyProject;
   if (!canModifyProject) {
     deleteButton.onclick = null;

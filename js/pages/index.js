@@ -21,6 +21,7 @@ import { getLinksByProjectId } from "../api/link.api.js";
 import { getNotesByProjectId } from "../api/note.api.js";
 import { getProfile } from "../api/profile.api.js";
 import { HttpError } from "../utils/http-error.js";
+import { hasWriterRole } from "../utils/writer-role.js";
 
 const DETAIL_CARD_SETTINGS = {
   commands: {
@@ -126,15 +127,32 @@ async function configureHeader() {
   );
   headerContainer.append(header);
 
+  showProjectWriteDeniedNotification();
+
   if (currentUser.role === "ADMIN") {
     createClientButton.hidden = false;
     createClientButton.addEventListener("click", openCreateClientModal);
   }
 
-  if (currentUser.role === "ADMIN" || currentUser.role === "USER") {
+  if (hasWriterRole(currentUser)) {
+    createProjectButton.hidden = false;
     editProjectButton.hidden = false;
+    deleteProjectButton.hidden = false;
+    createProjectButton.addEventListener("click", openCreateProjectPage);
     editProjectButton.addEventListener("click", openEditProjectModal);
+    deleteProjectButton.addEventListener("click", openDeleteProjectConfirmation);
   }
+}
+
+function showProjectWriteDeniedNotification() {
+  if (!sessionStorage.getItem("projectWriteDenied")) return;
+
+  sessionStorage.removeItem("projectWriteDenied");
+  showNotification({
+    type: "warning",
+    title: "No puedes crear proyectos",
+    message: "Tu cuenta tiene acceso de solo lectura.",
+  });
 }
 
 function registerEventListeners() {
@@ -150,9 +168,6 @@ function registerEventListeners() {
   favoriteProjectsButton.addEventListener("click", () => {
     projectsTable.setFilters({ view: "favorites" });
   });
-
-  createProjectButton.addEventListener("click", openCreateProjectPage);
-  deleteProjectButton.addEventListener("click", openDeleteProjectConfirmation);
 }
 
 function loadProjects() {

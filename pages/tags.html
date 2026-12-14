@@ -38,7 +38,12 @@
             >
               + Nuevo Cliente
             </button>
-            <button class="button-new-tag" id="button-new-tag" type="button">
+            <button
+              class="button-new-tag"
+              id="button-new-tag"
+              type="button"
+              hidden
+            >
               + Nuevo dispositivo
             </button>
             <button
@@ -46,10 +51,13 @@
               id="button-edit-tag"
               type="button"
               aria-describedby="tag-edit-status"
+              hidden
             >
               Modificar dispositivos
             </button>
-            <button id="button-delete-tag" type="button">Borrar dispositivo</button>
+            <button id="button-delete-tag" type="button" hidden>
+              Borrar dispositivo
+            </button>
             <p id="tag-edit-status" role="status"></p>
           </div>
         </header>

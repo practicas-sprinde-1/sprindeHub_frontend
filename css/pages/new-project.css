@@ -51,7 +51,7 @@
   font-size: 15px;
 }
 
-#project-form {
+#project-form:not([hidden]) {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 20px;

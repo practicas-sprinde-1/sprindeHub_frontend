@@ -1,20 +1,40 @@
 import { getLightClients } from "../api/client.api.js";
-import { requireCachedUser } from "../api/methods.js";
+import { getProfileForProtectedPage } from "../api/profile.api.js";
 import { setFullProject } from "../api/project.api.js";
 import { createHeader, getPageRequestOptions } from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
+import { hasWriterRole } from "../utils/writer-role.js";
 
-start();
+await start();
 
-function start() {
-  const cachedUser = requireCachedUser();
-  if (!cachedUser) return;
+async function start() {
+  let currentUser;
+
+  try {
+    currentUser = await getProfileForProtectedPage();
+  } catch {
+    showNotification({
+      type: "error",
+      title: "No se ha podido comprobar la sesión",
+      message: "Recarga la página para volver a intentarlo.",
+    });
+    return;
+  }
+
+  if (!currentUser) return;
+
+  if (!hasWriterRole(currentUser)) {
+    sessionStorage.setItem("projectWriteDenied", "true");
+    window.location.replace("../index.html");
+    return;
+  }
 
   const form = document.querySelector("#project-form");
   const loadExistingClients = configureProjectForm(form);
   document.querySelector("#header-container").append(
-    createHeader(cachedUser, "./profile.html", loadExistingClients),
+    createHeader(currentUser, "./profile.html", loadExistingClients),
   );
+  form.hidden = false;
 }
 
 export function configureProjectForm(form) {
