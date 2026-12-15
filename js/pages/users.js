@@ -1,15 +1,14 @@
-import { createHeader } from "../components/header.js";
+import { createHeader, loadSessionWithRetry } from "../components/header.js";
 import { createPaginatedTable } from "../components/paginated-table.js";
 import { createNewUserModal } from "../features/user-create-modal.js";
 import { createEditUserModal } from "../features/user-edit-modal.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
 import { deleteUser, getUsers } from "../api/user.api.js";
 import { showNotification } from "../components/notifications.js";
-import { getProfileForProtectedPage } from "../api/profile.api.js";
 
 const ADMIN_ROLE = "ADMIN";
 
-const currentUser = await getProfileForProtectedPage();
+const currentUser = await loadSessionWithRetry();
 
 const headerContainer = document.querySelector("#header-container");
 const tableBody = document.querySelector("#users-table-body");

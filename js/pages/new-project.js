@@ -1,26 +1,17 @@
 import { getLightClients } from "../api/client.api.js";
-import { getProfileForProtectedPage } from "../api/profile.api.js";
 import { setFullProject } from "../api/project.api.js";
-import { createHeader, getPageRequestOptions } from "../components/header.js";
+import {
+  createHeader,
+  getPageRequestOptions,
+  loadSessionWithRetry,
+} from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
 import { hasWriterRole } from "../utils/writer-role.js";
 
 await start();
 
 async function start() {
-  let currentUser;
-
-  try {
-    currentUser = await getProfileForProtectedPage();
-  } catch {
-    showNotification({
-      type: "error",
-      title: "No se ha podido comprobar la sesión",
-      message: "Recarga la página para volver a intentarlo.",
-    });
-    return;
-  }
-
+  const currentUser = await loadSessionWithRetry();
   if (!currentUser) return;
 
   if (!hasWriterRole(currentUser)) {

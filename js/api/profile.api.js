@@ -10,7 +10,7 @@ export async function getProfile(options) {
   );
 }
 
-export async function getProfileForProtectedPage() {
+export async function getProfileForProtectedPage(options) {
   const accessToken = sessionStorage.getItem("accessToken");
   const refreshToken = sessionStorage.getItem("refreshToken");
 
@@ -20,7 +20,7 @@ export async function getProfileForProtectedPage() {
   }
 
   try {
-    return await getProfile();
+    return await getProfile(options);
   } catch (error) {
     if (error instanceof HttpError && error.status === 401) {
       return null;

@@ -3,6 +3,7 @@ import {
   closePageOverlays,
   createHeader,
   getPageRequestOptions,
+  loadSessionWithRetry,
 } from "../components/header.js";
 import { createDetailCard } from "../components/detail-card.js";
 import { openNewClientModal } from "../features/client-create-modal.js";
@@ -19,8 +20,6 @@ import {
 import { getCommandsByProjectId } from "../api/command.api.js";
 import { getLinksByProjectId } from "../api/link.api.js";
 import { getNotesByProjectId } from "../api/note.api.js";
-import { getProfile } from "../api/profile.api.js";
-import { HttpError } from "../utils/http-error.js";
 import { hasWriterRole } from "../utils/writer-role.js";
 
 const DETAIL_CARD_SETTINGS = {
@@ -74,7 +73,8 @@ let isProjectActionInProgress = false;
 let openedDetailCard;
 let latestDetailLoadId = 0;
 
-const projectsTable = createPaginatedTable({
+const currentUser = await loadSessionWithRetry();
+const projectsTable = currentUser && createPaginatedTable({
   tableBody,
   searchInput,
   recordsPerPageSelect,
@@ -105,20 +105,13 @@ const projectsTable = createPaginatedTable({
   },
 });
 
-registerEventListeners();
-try {
-  await configureHeader();
+if (currentUser) {
+  configureHeader();
+  registerEventListeners();
   await loadProjects();
-} catch (error) {
-  const sessionExpired = error instanceof HttpError && error.status === 401;
-  if (!sessionExpired) {
-    throw error;
-  }
 }
 
-async function configureHeader() {
-  const currentUser = await getProfile();
-
+function configureHeader() {
   sessionStorage.setItem("userInfo", JSON.stringify(currentUser));
   const header = createHeader(
     currentUser,

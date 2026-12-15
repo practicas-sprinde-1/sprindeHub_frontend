@@ -1,5 +1,5 @@
 import { logout } from "../api/methods.js";
-import { getProfile } from "../api/profile.api.js";
+import { getProfile, getProfileForProtectedPage } from "../api/profile.api.js";
 
 const DARK_MODE_CLASS = "dark-mode";
 const THEME_STORAGE_KEY = "theme";
@@ -32,6 +32,29 @@ loadTheme();
 
 export function getPageRequestOptions() {
   return { signal: pageRequestController.signal, cache: "no-store" };
+}
+
+export async function loadSessionWithRetry() {
+  const main = document.querySelector("main");
+  main.inert = true;
+
+  while (true) {
+    try {
+      const user = await getProfileForProtectedPage(getPageRequestOptions());
+      if (user) main.inert = false;
+      return user;
+    } catch {
+      await new Promise((resolve) => {
+        const dialog = createRestoreErrorDialog(() => {
+          dialog.close();
+          dialog.remove();
+          resolve();
+        }, "No se ha podido comprobar la sesión.");
+        document.body.append(dialog);
+        dialog.showModal();
+      });
+    }
+  }
 }
 
 export function closePageOverlays() {
@@ -125,14 +148,17 @@ function protectRestoredPage(user, onRestore) {
   }
 }
 
-function createRestoreErrorDialog(retry) {
+function createRestoreErrorDialog(
+  retry,
+  messageText = "No se ha podido actualizar la página.",
+) {
   const dialog = document.createElement("dialog");
   dialog.className = "page-restore-error";
-  dialog.setAttribute("aria-label", "Error al actualizar la página");
+  dialog.setAttribute("aria-label", messageText);
   dialog.addEventListener("cancel", (event) => event.preventDefault());
 
   const message = document.createElement("p");
-  message.textContent = "No se ha podido actualizar la página.";
+  message.textContent = messageText;
   const button = createButton("page-restore-retry", "Reintentar");
   button.addEventListener("click", retry);
   dialog.append(message, button);

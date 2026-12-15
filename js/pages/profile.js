@@ -1,13 +1,17 @@
 import { getClientById, getClients } from "../api/client.api.js";
-import { getProfileForProtectedPage, modifyPassword } from "../api/profile.api.js";
+import { modifyPassword } from "../api/profile.api.js";
 import { getRelationshipByUser } from "../api/user_client.api.js";
-import { createHeader, getPageRequestOptions } from "../components/header.js";
+import {
+  createHeader,
+  getPageRequestOptions,
+  loadSessionWithRetry,
+} from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
 import { createEditProfileModal } from "../features/profile-edit-modal.js";
 
 const MIN_PASSWORD_LENGTH = 10;
 
-const currentUser = await getProfileForProtectedPage();
+const currentUser = await loadSessionWithRetry();
 const headerContainer = document.querySelector("#header-container");
 const clientsList = document.querySelector("#user-list-clients");
 const clientsStatus = document.querySelector("#user-clients-status");
