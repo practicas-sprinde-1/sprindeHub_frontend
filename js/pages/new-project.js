@@ -7,6 +7,11 @@ import {
 } from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
 import { hasWriterRole } from "../utils/writer-role.js";
+import {
+  configureUrlInput,
+  showUrlError,
+  validateUrlInput,
+} from "../utils/project-url.js";
 
 await start();
 
@@ -67,11 +72,17 @@ async function submitProject(event, form) {
     return;
   }
 
+  const project = buildProjectData(form);
+  const urlInputs = getUrlInputsByCollection(form);
+
   try {
-    await setFullProject(buildProjectData(form));
+    await setFullProject(project);
     if (!signal.aborted) window.location.href = "../index.html";
   } catch (error) {
     if (signal.aborted) return;
+    const errors = error.validationErrors ?? [];
+    if (showProjectUrlError(errors, urlInputs, project)) return;
+
     showNotification({
       type: "error",
       title: "No se pudo guardar el proyecto",
@@ -81,10 +92,56 @@ async function submitProject(event, form) {
   }
 }
 
+function getUrlInputsByCollection(form) {
+  const urlInputs = new Map();
+  const sections = form.querySelectorAll("[data-collection]");
+
+  // Guardar el orden de las filas por si se elimina alguna durante la petición.
+  for (const section of sections) {
+    const inputs = section.querySelectorAll('[data-field="url"]');
+    urlInputs.set(section.dataset.collection, inputs);
+  }
+
+  return urlInputs;
+}
+
+function getUrlErrorElement(input) {
+  const item = input.closest(".collection-item");
+  return item.querySelector(".project-url-error");
+}
+
+function showProjectUrlError(errors, urlInputs, project) {
+  for (const error of errors) {
+    const [collection, index, field] = error.path;
+    if (field !== "url" || !Number.isInteger(index)) continue;
+
+    const inputs = urlInputs.get(collection);
+    if (!inputs) continue;
+
+    const input = inputs[index];
+    if (!input?.isConnected) continue;
+
+    const submittedUrl = project[collection][index].url;
+    if (input.value.trim() !== submittedUrl) continue;
+
+    const errorElement = getUrlErrorElement(input);
+    showUrlError(input, errorElement, error.message);
+    return true;
+  }
+
+  return false;
+}
+
 function validateRequiredFields(form) {
   const requiredFields = form.querySelectorAll("[required]:not(:disabled)");
 
   for (const field of requiredFields) {
+    if (field.type === "url") {
+      const errorElement = getUrlErrorElement(field);
+      if (!validateUrlInput(field, errorElement)) return false;
+      continue;
+    }
+
     if (field.value.trim() === "") {
       showNotification({
         type: "warning",
@@ -133,6 +190,11 @@ function addCollectionItem(fieldset) {
   const template = document.querySelector(`#${templateId}`);
   const list = fieldset.querySelector(".collection-list");
   const newItem = template.content.cloneNode(true);
+  const urlInput = newItem.querySelector('[data-field="url"]');
+  if (urlInput) {
+    const errorElement = getUrlErrorElement(urlInput);
+    configureUrlInput(urlInput, errorElement);
+  }
 
   list.append(newItem);
 }

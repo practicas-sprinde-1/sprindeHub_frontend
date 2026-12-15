@@ -156,6 +156,14 @@
   outline-offset: 2px;
 }
 
+.project-url-error {
+  color: var(--notification-danger);
+}
+
+.project-url-error:empty {
+  display: none;
+}
+
 .collection-list {
   display: grid;
   gap: 10px;

@@ -1,4 +1,5 @@
 import { HttpError } from "../utils/http-error.js";
+import { INVALID_URL_MESSAGE } from "../utils/project-url.js";
 import { refreshAccessToken } from "./auth.api.js";
 import { API_BASE_URL } from "./config.js";
 
@@ -217,7 +218,46 @@ async function getResponseError(response, defaultMessage) {
   const responseError = new Error(message);
   responseError.code = data?.code;
   responseError.status = response.status;
+
+  if (response.status === 422 && Array.isArray(data?.detail)) {
+    responseError.validationErrors = getBodyValidationErrors(data.detail);
+  }
+
   return responseError;
+}
+
+function getBodyValidationErrors(detail) {
+  const errors = [];
+
+  for (const issue of detail) {
+    const location = issue?.loc;
+    if (!Array.isArray(location) || location[0] !== "body") continue;
+
+    // Por ejemplo, ["body", "domains", 1, "url"] identifica el segundo dominio.
+    errors.push({
+      path: location.slice(1),
+      field: location[location.length - 1],
+      message: getValidationMessage(issue),
+    });
+  }
+
+  return errors;
+}
+
+function getValidationMessage(issue) {
+  const location = issue?.loc ?? [];
+  const field = location[location.length - 1];
+  if (field !== "url") {
+    return translateErrorMessage(issue?.msg);
+  }
+
+  const maxLength = issue.ctx?.max_length;
+  if (issue.type === "string_too_long" && maxLength) {
+    return `La URL admite hasta ${maxLength} caracteres.`;
+  }
+
+  if (issue.type?.startsWith("url_")) return INVALID_URL_MESSAGE;
+  return translateErrorMessage(issue?.msg);
 }
 
 export async function getJsonData(response) {
@@ -258,7 +298,7 @@ function getErrorMessage(detail, defaultMessage) {
     if (addressMessages.length > 0) {
       return addressMessages.join(" ");
     }
-    return translateErrorMessage(detail[0]?.msg) || defaultMessage;
+    return getValidationMessage(detail[0]) || defaultMessage;
   }
 
   return JSON.stringify(detail);

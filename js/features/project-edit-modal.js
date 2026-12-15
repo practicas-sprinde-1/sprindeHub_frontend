@@ -29,6 +29,11 @@ import {
   setService,
 } from "../api/service.api.js";
 import { showNotification } from "../components/notifications.js";
+import {
+  configureUrlInput,
+  showUrlError,
+  validateUrlInput,
+} from "../utils/project-url.js";
 
 const SAVE_ERROR_DURATION = 7000;
 
@@ -517,15 +522,14 @@ function renderItemEditor(listItem, item, editableSection, isNew = false) {
   const { inputElements, getChanges } =
     editableSection.createEditorSections(item);
   const urlInput = inputElements.find((input) => input.type === "url");
-  if (urlInput) {
-    urlInput.required = true;
-    urlInput.pattern = String.raw`https?:\/\/[^\s\/?#\\].*`;
-    urlInput.title = "Introduce una URL completa que empiece por http:// o https://.";
-  }
   const saveButton = createButton("Guardar", "modal-save-button");
   const cancelButton = createButton("Cancelar");
   const saveError = createElement("p", "project-item-save-error");
   saveError.setAttribute("role", "alert");
+
+  if (urlInput) {
+    configureUrlInput(urlInput, saveError);
+  }
 
   cancelButton.addEventListener("click", () => {
     if (isNew) {
@@ -537,11 +541,7 @@ function renderItemEditor(listItem, item, editableSection, isNew = false) {
 
   saveButton.addEventListener("click", async () => {
     saveError.textContent = "";
-    if (urlInput && !urlInput.validity.valid) {
-      saveError.textContent = urlInput.validity.valueMissing
-        ? "El campo no debe estar vacío"
-        : urlInput.title;
-      urlInput.focus();
+    if (urlInput && !validateUrlInput(urlInput, saveError)) {
       return;
     }
 
@@ -555,6 +555,13 @@ function renderItemEditor(listItem, item, editableSection, isNew = false) {
       editableSection.hasSavedChanges = true;
       renderItemReadView(listItem, savedItem, editableSection);
     } catch (error) {
+      const validationErrors = error.validationErrors ?? [];
+      const urlError = validationErrors.find((issue) => issue.field === "url");
+      if (urlInput && urlError) {
+        showUrlError(urlInput, saveError, urlError.message);
+        return;
+      }
+
       saveError.textContent =
         error.message || "No se ha podido guardar el recurso.";
     }
