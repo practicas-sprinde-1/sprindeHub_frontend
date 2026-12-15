@@ -42,9 +42,11 @@ export async function getAdminData(
   search,
   errorMessage,
   filters,
+  options,
 ) {
   const query = buildPaginationQuery(limit, offset, search, filters);
-  return getJson(`${API_BASE_URL}/admin/${entity}?${query}`, errorMessage);
+  const url = `${API_BASE_URL}/admin/${entity}?${query}`;
+  return getJson(url, errorMessage, options);
 }
 
 export async function sendData(url, data, errorMessage) {

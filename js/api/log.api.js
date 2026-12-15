@@ -8,21 +8,29 @@ export function getLogAuthors() {
   );
 }
 
-export async function getLogsPage(limit, offset, search, filters = {}) {
+export async function getLogsPage(limit, offset, search, filters = {}, options) {
+  let timeZone;
+  if (filters.startDate || filters.endDate) {
+    timeZone = filters.timeZone;
+  }
+
+  const queryFilters = {
+    start_date: filters.startDate,
+    end_date: filters.endDate,
+    timezone: timeZone,
+    action: filters.actionType,
+    username: filters.user,
+    affected_entity: filters.entityType,
+  };
+
   return getAdminData(
     "logs/page",
     limit,
     offset,
     search,
     "No se han podido cargar los registros",
-    {
-      start_date: filters.startDate,
-      end_date: filters.endDate,
-      timezone: filters.startDate || filters.endDate ? filters.timeZone : undefined,
-      action: filters.actionType,
-      username: filters.user,
-      affected_entity: filters.entityType,
-    },
+    queryFilters,
+    options,
   );
 }
 

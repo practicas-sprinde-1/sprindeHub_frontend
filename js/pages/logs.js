@@ -11,7 +11,7 @@ import { getProjectById } from "../api/project.api.js";
 import { getRepositoryById } from "../api/repository.api.js";
 import { getServiceById } from "../api/service.api.js";
 import { getTagById } from "../api/tag.api.js";
-import { createHeader } from "../components/header.js";
+import { createHeader, getPageRequestOptions } from "../components/header.js";
 import { createLogsFilterBar } from "../components/logs-filter-bar.js";
 import { showNotification } from "../components/notifications.js";
 
@@ -41,11 +41,22 @@ const previousPageButton = document.querySelector("#previous-page");
 const nextPageButton = document.querySelector("#next-page");
 const pageInformation = document.querySelector("#page-information");
 
+function refreshRestoredLogs() {
+  return logsTable.reload();
+}
+
 function checkUserAccess(currentUser) {
   const headerContainer = document.querySelector("#header-container");
-  headerContainer.append(createHeader(currentUser, "./profile.html"));
+  const isAdmin = currentUser.role === "ADMIN";
+  let onRestore;
+  if (isAdmin) {
+    onRestore = refreshRestoredLogs;
+  }
 
-  if (currentUser.role === "ADMIN") return true;
+  const header = createHeader(currentUser, "./profile.html", onRestore);
+  headerContainer.append(header);
+
+  if (isAdmin) return true;
 
   showNotification({
     type: "error",
@@ -166,11 +177,13 @@ async function createLogRow({ log, entityRequests }) {
 }
 
 async function loadLogsPage(request) {
+  const filters = { ...request.filters, timeZone: logsTimeZone };
   const page = await getLogsPage(
     request.limit,
     request.offset,
     request.search,
-    { ...request.filters, timeZone: logsTimeZone },
+    filters,
+    request.requestOptions,
   );
   const entityRequests = new Map();
   for (const log of page.items) {
@@ -213,6 +226,7 @@ const logsTable = canViewLogs && createPaginatedTable({
   nextPageButton,
   pageInformation,
   loadPage: loadLogsPage,
+  getRequestOptions: getPageRequestOptions,
   createRow: createLogRow,
   errorTitle: "Error al cargar los registros",
   onLoad: () => showTableStatus("Cargando registros..."),
@@ -240,7 +254,8 @@ export async function findEntity(entityType, entityId) {
   if (!loadEntity) return undefined;
 
   try {
-    return await loadEntity(entityId);
+    const requestOptions = getPageRequestOptions();
+    return await loadEntity(entityId, requestOptions);
   } catch (error) {
     return error?.status === 404 ? null : undefined;
   }
