@@ -30,15 +30,15 @@ async function start() {
   }
 
   const form = document.querySelector("#project-form");
-  const loadExistingClients = configureProjectForm(form);
+  const loadExistingClients = configureProjectForm(form, currentUser);
   document.querySelector("#header-container").append(
     createHeader(currentUser, "./profile.html", loadExistingClients),
   );
   form.hidden = false;
 }
 
-export function configureProjectForm(form) {
-  const loadExistingClients = configureClientSelection(form);
+export function configureProjectForm(form, currentUser) {
+  const loadExistingClients = configureClientSelection(form, currentUser.role === "ADMIN");
   configureCollectionSections(form);
   form.noValidate = true;
   form.addEventListener("submit", (event) => submitProject(event, form));
@@ -163,23 +163,30 @@ function getCollectionData(form, collectionName) {
   });
 }
 
-function configureClientSelection(form) {
+function configureClientSelection(form, canCreateClient) {
   const clientSection = getClientSection(form);
   const { existingClientSelect, useExistingClientButton, retryButton, status } =
     clientSection;
   const submitButton = form.querySelector("#save-project");
   let selectedClientId = "";
 
-  clientSection.cancelSelectionButton.addEventListener("click", () => {
-    selectedClientId = "";
-    showNewClientFields(clientSection);
-    updateSubmitButton();
-  });
+  if (canCreateClient) {
+    clientSection.cancelSelectionButton.addEventListener("click", () => {
+      selectedClientId = "";
+      showNewClientFields(clientSection);
+      updateSubmitButton();
+    });
 
-  clientSection.useExistingClientButton.addEventListener("click", () => {
+    useExistingClientButton.addEventListener("click", () => {
+      showExistingClientSelect(clientSection);
+      updateSubmitButton();
+    });
+  } else {
+    useExistingClientButton.hidden = true;
+    clientSection.cancelSelectionButton.hidden = true;
     showExistingClientSelect(clientSection);
-    updateSubmitButton();
-  });
+    existingClientSelect.addEventListener("change", updateSubmitButton);
+  }
 
   retryButton.addEventListener("click", loadExistingClients);
   loadExistingClients();
@@ -202,6 +209,13 @@ function configureClientSelection(form) {
     try {
       const clients = await loadAvailableClients(requestOptions);
       if (signal.aborted) return;
+
+      if (!canCreateClient && clients.length === 0) {
+        selectedClientId = "";
+        status.textContent = "No tienes clientes asignados para crear un proyecto.";
+        retryButton.hidden = false;
+        return;
+      }
 
       populateClientSelect(existingClientSelect, clients);
       const selectionAvailable = clients.some(
@@ -227,7 +241,8 @@ function configureClientSelection(form) {
 
   function updateSubmitButton() {
     submitButton.disabled =
-      existingClientSelect.required && existingClientSelect.disabled;
+      (existingClientSelect.required && existingClientSelect.disabled) ||
+      (!canCreateClient && !existingClientSelect.value);
   }
 }
 

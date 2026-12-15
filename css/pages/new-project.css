@@ -118,6 +118,7 @@
   background-color: var(--blue-light);
 }
 
+#new-client-fields[hidden],
 #existing-client-container[hidden] {
   display: none;
 }
