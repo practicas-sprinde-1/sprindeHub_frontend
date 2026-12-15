@@ -1,4 +1,3 @@
-import { requireCachedUser } from "../api/methods.js";
 import { createPaginatedTable } from "../components/paginated-table.js";
 import {
   deleteClientById,
@@ -11,12 +10,14 @@ import {
   closePageOverlays,
   createHeader,
   getPageRequestOptions,
+  loadSessionWithRetry,
 } from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
 import { openNewClientModal } from "../features/client-create-modal.js";
 import { createEditModalClient } from "../features/client-edit-modal.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
 import { openClientBackupImportDialog } from "../features/client-backup.js";
+import { hasWriterRole } from "../utils/writer-role.js";
 
 const headerContainer = document.querySelector("#header-container");
 const tableBody = document.querySelector("#clients-table-body");
@@ -38,7 +39,7 @@ let selectedClient = null;
 let isLoadingClients = false;
 let isClientActionInProgress = false;
 
-const currentUser = requireCachedUser();
+const currentUser = await loadSessionWithRetry();
 
 const clientsTable = currentUser && createPaginatedTable({
   tableBody,
@@ -83,6 +84,7 @@ function configureHeader() {
     currentUser,
     "./profile.html",
     refreshRestoredClients,
+    { checkRoleOnTabReturn: true },
   );
   headerContainer.append(header);
 }
@@ -118,6 +120,10 @@ function registerEventListeners() {
     createClientButton.addEventListener("click", openCreateClientModal);
   }
 
+  if (!hasWriterRole(currentUser)) return;
+
+  editClientButton.hidden = false;
+  deleteClientButton.hidden = false;
   editClientButton.addEventListener("click", openEditClientModal);
   deleteClientButton.addEventListener("click", openDeleteClientConfirmation);
 }
@@ -246,8 +252,9 @@ function clearClientSelection() {
 }
 
 function updateClientActionButtons() {
+  const canModifyClients = hasWriterRole(currentUser);
   const shouldDisableClientActions =
-    isLoadingClients || isClientActionInProgress;
+    !canModifyClients || isLoadingClients || isClientActionInProgress;
   editClientButton.disabled = shouldDisableClientActions;
   deleteClientButton.disabled = shouldDisableClientActions;
 }

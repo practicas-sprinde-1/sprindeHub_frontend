@@ -1,8 +1,8 @@
-import { requireCachedUser } from "../api/methods.js";
 import {
   closePageOverlays,
   createHeader,
   getPageRequestOptions,
+  loadSessionWithRetry,
 } from "../components/header.js";
 import { createPaginatedList } from "../components/paginated-list.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
@@ -17,12 +17,13 @@ import { getProjectByClientId } from "../api/project.api.js";
 import { getClientTagsPage } from "../api/tag.api.js";
 import { showNotification } from "../components/notifications.js";
 import { renderDetailError } from "../utils/render-detail-error.js";
+import { hasWriterRole } from "../utils/writer-role.js";
 import {
   configureClientBackupActions,
   showCreatedClientBackupNotice,
 } from "../features/client-backup.js";
 
-const currentUser = requireCachedUser();
+const currentUser = await loadSessionWithRetry();
 
 const clientDetail = document.querySelector("#client-detail");
 const clientError = document.querySelector("#client-error");
@@ -57,6 +58,7 @@ if (currentUser) {
     currentUser,
     "./profile.html",
     refreshRestoredClient,
+    { checkRoleOnTabReturn: true },
   );
   document.querySelector("#header-container").append(header);
   retryClientButton.addEventListener("click", loadClientDetail);
@@ -142,9 +144,10 @@ async function renderClient(clientData, requestOptions) {
   configureClientBackupActions(clientData, currentUser?.role, () =>
     reloadClient(clientData.id, requestOptions),
   );
-  configureEditAction(clientData);
+  const canModifyClient = hasWriterRole(currentUser);
+  configureEditAction(clientData, canModifyClient);
   configureFavoriteAction(clientData);
-  configureDeleteAction(clientData);
+  configureDeleteAction(clientData, canModifyClient);
   return projectsError ?? tagsError;
 }
 
@@ -205,8 +208,10 @@ function createTagListItem(tag) {
   return listItem;
 }
 
-function configureEditAction(clientData) {
+function configureEditAction(clientData, canModifyClient) {
   const editButton = document.querySelector(".button-edit-client");
+  editButton.hidden = !canModifyClient;
+  if (!canModifyClient) return;
 
   editButton.onclick = async () => {
     if (document.querySelector(".modal-overlay")) return;
@@ -296,8 +301,10 @@ function showFavoriteError(wasFavorite, message) {
   });
 }
 
-function configureDeleteAction(clientData) {
+function configureDeleteAction(clientData, canModifyClient) {
   const deleteButton = document.querySelector(".button-delete-client");
+  deleteButton.hidden = !canModifyClient;
+  if (!canModifyClient) return;
 
   deleteButton.onclick = () => {
     if (document.querySelector(".confirm-overlay")) return;

@@ -69,8 +69,8 @@ export function closePageOverlays() {
   }
 }
 
-export function createHeader(user, profileUrl, onRestore) {
-  protectRestoredPage(user, onRestore);
+export function createHeader(user, profileUrl, onRestore, options = {}) {
+  protectRestoredPage(user, onRestore, options.checkRoleOnTabReturn);
   const header = document.createElement("header");
   header.classList.add("main-header");
   header.append(
@@ -81,12 +81,17 @@ export function createHeader(user, profileUrl, onRestore) {
   return header;
 }
 
-function protectRestoredPage(user, onRestore) {
+function protectRestoredPage(user, onRestore, checkRoleOnTabReturn) {
   const { body } = document;
   const errorDialog = createRestoreErrorDialog(restorePage);
 
+  if (checkRoleOnTabReturn) {
+    document.addEventListener("visibilitychange", checkSessionOnTabReturn);
+  }
+
   window.addEventListener("pagehide", () => {
-    hidePage();
+    body.classList.add("restoring-page");
+    closeErrorDialog();
     pageRequestController.abort();
   });
 
@@ -97,8 +102,16 @@ function protectRestoredPage(user, onRestore) {
     restorePage();
   });
 
-  function hidePage() {
-    body.classList.add("restoring-page");
+  function checkSessionOnTabReturn() {
+    if (document.hidden || body.inert) return;
+    if (body.classList.contains("restoring-page")) return;
+
+    // Al volver a la pestaña se comprueba la sesión y se conserva la vista actual.
+    body.inert = true;
+    restorePage();
+  }
+
+  function closeErrorDialog() {
     errorDialog.close();
     errorDialog.remove();
   }
@@ -108,7 +121,7 @@ function protectRestoredPage(user, onRestore) {
     const { signal } = requestOptions;
     if (signal.aborted) return;
 
-    hidePage();
+    closeErrorDialog();
     const refreshToken = sessionStorage.getItem("refreshToken");
 
     if (!sessionStorage.getItem("accessToken") && !refreshToken) {
@@ -135,9 +148,13 @@ function protectRestoredPage(user, onRestore) {
         return;
       }
 
-      if (onRestore) await onRestore();
+      const restoredFromHistory = body.classList.contains("restoring-page");
+      if (restoredFromHistory && onRestore) {
+        await onRestore();
+      }
       if (signal.aborted || !sessionStorage.getItem("accessToken")) return;
 
+      body.inert = false;
       body.classList.remove("restoring-page");
     } catch (error) {
       if (signal.aborted || error.status === 401) return;
