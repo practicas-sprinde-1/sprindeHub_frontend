@@ -18,6 +18,7 @@ export async function getLogsPage(limit, offset, search, filters = {}) {
     {
       start_date: filters.startDate,
       end_date: filters.endDate,
+      timezone: filters.startDate || filters.endDate ? filters.timeZone : undefined,
       action: filters.actionType,
       username: filters.user,
       affected_entity: filters.entityType,

@@ -28,6 +28,7 @@ const ENTITY_LOADERS = {
   TAG: getTagById,
 };
 
+const logsTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 const currentUser = requireCachedUser();
 const canViewLogs = currentUser && checkUserAccess(currentUser);
 
@@ -146,7 +147,9 @@ async function createLogRow({ log, entityRequests }) {
   const entityTypeCell = createCell(log.affected_entity);
   const entityCell = createCell(getEntityLabel(log, entity));
   const dateCell = createCell(
-    new Date(log.created_at).toLocaleString("es-ES").replaceAll("/", "-"),
+    new Date(log.created_at)
+      .toLocaleString("es-ES", { timeZone: logsTimeZone })
+      .replaceAll("/", "-"),
   );
   const relatedLinksCell = await getLinksCell(log, entity, entityRequests);
 
@@ -167,7 +170,7 @@ async function loadLogsPage(request) {
     request.limit,
     request.offset,
     request.search,
-    request.filters,
+    { ...request.filters, timeZone: logsTimeZone },
   );
   const entityRequests = new Map();
   for (const log of page.items) {
