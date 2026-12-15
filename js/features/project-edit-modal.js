@@ -328,15 +328,38 @@ function createServiceSection(services, projectId) {
     createItem: setService,
     updateItem: modifyService,
     deleteItem: deleteService,
-    createEditorSections: (service) => {
-      const name = createInput("text", service.name, "", "Nombre del servicio");
+    createEditorSections: (service, saveError) => {
+      const nameInput = createInput(
+        "text",
+        service.name,
+        "",
+        "Nombre del servicio",
+      );
+      nameInput.required = true;
+      nameInput.addEventListener("input", () => {
+        nameInput.removeAttribute("aria-invalid");
+        saveError.textContent = "";
+      });
+
       return {
-        inputElements: [name],
-        getChanges: () => ({ name: name.value.trim() }),
+        inputElements: [nameInput],
+        getChanges: () => ({ name: nameInput.value.trim() }),
+        validateChanges: (changes) =>
+          validateServiceName(changes.name, nameInput, saveError),
       };
     },
     createReadContent: (service) => createTextElement("span", service.name),
   });
+}
+
+function validateServiceName(name, nameInput, saveError) {
+  if (name !== "") return true;
+
+  saveError.textContent =
+    "El nombre del servicio es obligatorio y no puede contener únicamente espacios.";
+  nameInput.setAttribute("aria-invalid", "true");
+  nameInput.focus();
+  return false;
 }
 
 function createDomainSection(domains, projectId) {
@@ -519,13 +542,13 @@ function createEditableListSection(sectionOptions) {
 }
 
 function renderItemEditor(listItem, item, editableSection, isNew = false) {
-  const { inputElements, getChanges } =
-    editableSection.createEditorSections(item);
+  const saveError = createElement("p", "project-item-save-error");
+  saveError.setAttribute("role", "alert");
+  const { inputElements, getChanges, validateChanges } =
+    editableSection.createEditorSections(item, saveError);
   const urlInput = inputElements.find((input) => input.type === "url");
   const saveButton = createButton("Guardar", "modal-save-button");
   const cancelButton = createButton("Cancelar");
-  const saveError = createElement("p", "project-item-save-error");
-  saveError.setAttribute("role", "alert");
 
   if (urlInput) {
     configureUrlInput(urlInput, saveError);
@@ -546,9 +569,14 @@ function renderItemEditor(listItem, item, editableSection, isNew = false) {
     }
 
     try {
+      const changes = getChanges();
+      if (validateChanges && !validateChanges(changes)) {
+        return;
+      }
+
       const savedItem = await updateListItem(
         item,
-        getChanges(),
+        changes,
         editableSection,
         isNew,
       );
