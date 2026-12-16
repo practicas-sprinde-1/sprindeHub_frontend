@@ -142,10 +142,16 @@ function protectRestoredPage(user, onRestore, checkRoleOnTabReturn) {
         activeUser.id !== user.id ||
         activeUser.role !== user.role ||
         sessionStorage.getItem("refreshToken") !== refreshToken;
+      sessionStorage.setItem("userInfo", JSON.stringify(activeUser));
       if (sessionChanged) {
-        sessionStorage.setItem("userInfo", JSON.stringify(activeUser));
         window.location.reload();
         return;
+      }
+
+      Object.assign(user, activeUser);
+      const profileLink = document.querySelector(".main-header-profile");
+      if (profileLink) {
+        profileLink.textContent = activeUser.username;
       }
 
       const restoredFromHistory = body.classList.contains("restoring-page");
