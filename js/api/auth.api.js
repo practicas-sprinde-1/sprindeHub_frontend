@@ -1,3 +1,4 @@
+import { getResponseError } from "./response-error.js";
 import { API_BASE_URL } from "./config.js";
 
 export async function login(credentials) {
@@ -68,38 +69,5 @@ async function sendRequest(url, data, signal) {
   } catch {
     signal?.throwIfAborted();
     throw new Error("No se ha podido conectar con el servidor.");
-  }
-}
-
-async function getResponseError(response, defaultMessage) {
-  const data = await getJsonData(response);
-
-  let message = defaultMessage;
-
-  if (data && data.detail) {
-    message = JSON.stringify(data.detail);
-
-    if (data.detail.message) {
-      message = data.detail.message;
-    }
-  }
-
-  const responseError = new Error(message);
-  responseError.detail = data?.detail;
-  responseError.statusCode = null;
-
-  if (data) {
-    responseError.statusCode = data.status_code;
-  }
-
-  responseError.status = response.status;
-  return responseError;
-}
-
-async function getJsonData(response) {
-  try {
-    return await response.json();
-  } catch {
-    return null;
   }
 }

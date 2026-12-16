@@ -1,7 +1,9 @@
 import { HttpError } from "../utils/http-error.js";
-import { INVALID_URL_MESSAGE } from "../utils/project-url.js";
+import { getJsonData, getResponseError } from "./response-error.js";
 import { refreshAccessToken } from "./auth.api.js";
 import { API_BASE_URL } from "./config.js";
+
+export { getJsonData };
 
 const JSON_HEADERS = {
   "Content-Type": "application/json",
@@ -208,111 +210,4 @@ function expireSession(loginMessage) {
   }
   logout();
   throw new HttpError(loginMessage ?? EXPIRED_SESSION_ERROR_MESSAGE, 401);
-}
-
-async function getResponseError(response, defaultMessage) {
-  const data = await getJsonData(response);
-
-  const message = getErrorMessage(data?.detail, defaultMessage);
-
-  const responseError = new Error(message);
-  responseError.code = data?.code;
-  responseError.status = response.status;
-
-  if (response.status === 422 && Array.isArray(data?.detail)) {
-    responseError.validationErrors = getBodyValidationErrors(data.detail);
-  }
-
-  return responseError;
-}
-
-function getBodyValidationErrors(detail) {
-  const errors = [];
-
-  for (const issue of detail) {
-    const location = issue?.loc;
-    if (!Array.isArray(location) || location[0] !== "body") continue;
-
-    // Por ejemplo, ["body", "domains", 1, "url"] identifica el segundo dominio.
-    errors.push({
-      path: location.slice(1),
-      field: location[location.length - 1],
-      message: getValidationMessage(issue),
-    });
-  }
-
-  return errors;
-}
-
-function getValidationMessage(issue) {
-  const location = issue?.loc ?? [];
-  const field = location[location.length - 1];
-  if (field !== "url") {
-    return translateErrorMessage(issue?.msg);
-  }
-
-  const maxLength = issue.ctx?.max_length;
-  if (issue.type === "string_too_long" && maxLength) {
-    return `La URL admite hasta ${maxLength} caracteres.`;
-  }
-
-  if (issue.type?.startsWith("url_")) return INVALID_URL_MESSAGE;
-  return translateErrorMessage(issue?.msg);
-}
-
-export async function getJsonData(response) {
-  try {
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
-
-function getErrorMessage(detail, defaultMessage) {
-  if (!detail) {
-    return defaultMessage;
-  }
-
-  if (typeof detail === "string") {
-    return detail;
-  }
-
-  if (detail.message) {
-    return detail.message;
-  }
-
-  if (detail.msg) {
-    return detail.msg;
-  }
-
-  if (Array.isArray(detail)) {
-    const addressMessages = [];
-    for (const error of detail) {
-      const field = error?.loc?.[1];
-      const isAddressField = field === "mac" || field === "ip";
-      if (isAddressField && error.loc[0] === "body" && error.msg) {
-        addressMessages.push(error.msg);
-      }
-    }
-
-    if (addressMessages.length > 0) {
-      return addressMessages.join(" ");
-    }
-    return getValidationMessage(detail[0]) || defaultMessage;
-  }
-
-  return JSON.stringify(detail);
-}
-
-function translateErrorMessage(msg) {
-  const translations = {
-    "String should match pattern '^https?://'": "Debe empezar por http://",
-    "String should have at least 1 character": "El campo no debe estar vacío",
-    "value is not a valid email address: An email address must have an @-sign.":
-      "Introduce un e-mail válido",
-    "String should have at least 10 characters":
-      "La contraseña debe tener al menos 10 caracteres",
-  };
-
-  return translations[msg] || "Ha ocurrido un error inesperado";
 }
