@@ -60,9 +60,13 @@ const clientsTable = currentUser && createPaginatedTable({
     clearClientSelection();
     showTableStatus("Cargando clientes...");
   },
-  onLoadError: () => {
+  onLoadError: (error) => {
     tableBody.replaceChildren();
-    showTableStatus("No se han podido cargar los clientes.");
+    let message = "No se han podido cargar los clientes.";
+    if (error.status === 422) {
+      message = error.message;
+    }
+    showTableStatus(message);
     retryClientsButton.hidden = false;
   },
   onLoadEnd: () => {

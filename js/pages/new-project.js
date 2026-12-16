@@ -1,5 +1,6 @@
 import { getLightClients } from "../api/client.api.js";
 import { setFullProject } from "../api/project.api.js";
+import { showFieldErrors } from "../components/field-errors.js";
 import {
   createHeader,
   getPageRequestOptions,
@@ -7,11 +8,7 @@ import {
 } from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
 import { hasWriterRole } from "../utils/writer-role.js";
-import {
-  configureUrlInput,
-  showUrlError,
-  validateUrlInput,
-} from "../utils/project-url.js";
+import { configureUrlInput, validateUrlInput } from "../utils/project-url.js";
 
 await start();
 
@@ -73,15 +70,29 @@ async function submitProject(event, form) {
   }
 
   const project = buildProjectData(form);
-  const urlInputs = getUrlInputsByCollection(form);
+  const fields = getProjectFields(form);
+  const submittedValues = {};
+  for (const [name, field] of Object.entries(fields)) {
+    submittedValues[name] = field.value;
+  }
 
   try {
     await setFullProject(project);
     if (!signal.aborted) window.location.href = "../index.html";
   } catch (error) {
     if (signal.aborted) return;
-    const errors = error.validationErrors ?? [];
-    if (showProjectUrlError(errors, urlInputs, project)) return;
+
+    // Un error solo corresponde al valor que se envió al servidor.
+    const unchangedFields = {};
+    for (const [name, field] of Object.entries(fields)) {
+      if (field.value === submittedValues[name]) {
+        unchangedFields[name] = field;
+      }
+    }
+
+    if (showFieldErrors(error, unchangedFields)) {
+      return;
+    }
 
     showNotification({
       type: "error",
@@ -92,44 +103,36 @@ async function submitProject(event, form) {
   }
 }
 
-function getUrlInputsByCollection(form) {
-  const urlInputs = new Map();
-  const sections = form.querySelectorAll("[data-collection]");
+function getProjectFields(form) {
+  const fields = {
+    name: form.elements["project-name"],
+    description: form.elements.description,
+    client_id: form.elements["existing-client-id"],
+    "client.name": form.elements["client-name"],
+    "client.cif": form.elements.cif,
+    "client.phone": form.elements.phone,
+  };
 
-  // Guardar el orden de las filas por si se elimina alguna durante la petición.
+  // Conservar la fila enviada aunque se eliminen otras durante la petición.
+  const sections = form.querySelectorAll("[data-collection]");
   for (const section of sections) {
-    const inputs = section.querySelectorAll('[data-field="url"]');
-    urlInputs.set(section.dataset.collection, inputs);
+    const collection = section.dataset.collection;
+    const rows = section.querySelectorAll(".collection-item");
+    for (const [index, row] of rows.entries()) {
+      const rowPath = `${collection}.${index}`;
+      for (const input of row.querySelectorAll("[data-field]")) {
+        const fieldPath = `${rowPath}.${input.dataset.field}`;
+        fields[fieldPath] = input;
+      }
+    }
   }
 
-  return urlInputs;
+  return fields;
 }
 
 function getUrlErrorElement(input) {
   const item = input.closest(".collection-item");
   return item.querySelector(".project-url-error");
-}
-
-function showProjectUrlError(errors, urlInputs, project) {
-  for (const error of errors) {
-    const [collection, index, field] = error.path;
-    if (field !== "url" || !Number.isInteger(index)) continue;
-
-    const inputs = urlInputs.get(collection);
-    if (!inputs) continue;
-
-    const input = inputs[index];
-    if (!input?.isConnected) continue;
-
-    const submittedUrl = project[collection][index].url;
-    if (input.value.trim() !== submittedUrl) continue;
-
-    const errorElement = getUrlErrorElement(input);
-    showUrlError(input, errorElement, error.message);
-    return true;
-  }
-
-  return false;
 }
 
 function validateRequiredFields(form) {

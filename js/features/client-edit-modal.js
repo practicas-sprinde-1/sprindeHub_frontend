@@ -19,6 +19,7 @@ import {
   getRelationshipByUser,
   revokeClientAccess,
 } from "../api/user_client.api.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 import { createCheckboxListManager } from "../components/checkbox-list-manager.js";
 import { createPaginatedList } from "../components/paginated-list.js";
 import {
@@ -340,6 +341,10 @@ async function saveTag(
     }
     tagsSection.updatePagination(isNew);
   } catch (error) {
+    if (showFieldErrors(error, inputs)) {
+      return;
+    }
+
     showNotification({
       type: "error",
       title: "No se ha podido guardar el dispositivo",
@@ -431,8 +436,9 @@ async function saveClientChanges({
 }) {
   try {
     const shouldClientBeActive = clientInputs.statusInput.value === "true";
-    applyClientFormValues(client, clientInputs);
-    await modifyClient(client, client.id);
+    const changes = readClientFormValues(clientInputs);
+    const savedClient = await modifyClient(changes, client.id);
+    Object.assign(client, savedClient);
 
     if (shouldClientBeActive && !client.is_active) {
       await restoreClient(client.id);
@@ -466,6 +472,12 @@ async function saveClientChanges({
       message: "Los cambios se han guardado correctamente.",
     });
   } catch (error) {
+    const controls = Object.values(clientInputs);
+    const fields = getInputsByName(controls);
+    if (showFieldErrors(error, fields)) {
+      return;
+    }
+
     showNotification({
       type: "error",
       title: "No se ha podido modificar el cliente",
@@ -505,10 +517,12 @@ function createClientForm(client) {
   };
 }
 
-function applyClientFormValues(client, { nameInput, cifInput, phoneInput }) {
-  client.name = nameInput.value.trim();
-  client.cif = cifInput.value.trim();
-  client.phone = phoneInput.value.trim();
+function readClientFormValues({ nameInput, cifInput, phoneInput }) {
+  return {
+    name: nameInput.value.trim(),
+    cif: cifInput.value.trim() || null,
+    phone: phoneInput.value.trim(),
+  };
 }
 
 async function updateClientProjects(

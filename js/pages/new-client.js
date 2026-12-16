@@ -1,5 +1,6 @@
 import { setClient } from "../api/client.api.js";
 import { requireCachedUser } from "../api/methods.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 import { createHeader } from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
 
@@ -51,6 +52,11 @@ async function handleFormSubmit(event, form) {
     await setClient(clientData);
     window.location.href = "./clients.html";
   } catch (error) {
+    const fields = getInputsByName(form.elements);
+    if (showFieldErrors(error, fields)) {
+      return;
+    }
+
     notifyClientSaveError(error);
   }
 }

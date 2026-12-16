@@ -93,9 +93,13 @@ const projectsTable = currentUser && createPaginatedTable({
     closeProjectDetail();
     showTableStatus("Cargando proyectos...");
   },
-  onLoadError: () => {
+  onLoadError: (error) => {
     tableBody.replaceChildren();
-    showTableStatus("No se han podido cargar los proyectos.");
+    let message = "No se han podido cargar los proyectos.";
+    if (error.status === 422) {
+      message = error.message;
+    }
+    showTableStatus(message);
     retryProjectsButton.hidden = false;
   },
   onLoadEnd: () => {

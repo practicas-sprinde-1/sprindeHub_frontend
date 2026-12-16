@@ -1,4 +1,5 @@
 import { setClient } from "../api/client.api.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 import { showNotification } from "../components/notifications.js";
 
 export function openNewClientModal(onSaveSuccess) {
@@ -140,6 +141,11 @@ async function submitNewClient({
     await setClient(newClient);
   } catch (error) {
     saveButton.disabled = false;
+    const fields = getInputsByName(form.elements);
+    if (showFieldErrors(error, fields)) {
+      return;
+    }
+
     showNotification({
       type: "error",
       title: "No se pudo guardar el cliente",

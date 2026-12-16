@@ -1,4 +1,5 @@
 import { setUser } from "../api/user.api.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 import { showNotification } from "../components/notifications.js";
 
 const USERNAME_MAX_LENGTH = 64;
@@ -122,6 +123,12 @@ async function submitNewUser({
       message: `Se ha creado el usuario ${newUser.username}.`,
     });
   } catch (error) {
+    const controls = Object.values(formInputs);
+    const fields = getInputsByName(controls);
+    if (showFieldErrors(error, fields)) {
+      return;
+    }
+
     showNotification({
       type: "error",
       title: "No se pudo crear el usuario",

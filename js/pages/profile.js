@@ -1,6 +1,7 @@
 import { getClientById, getClients } from "../api/client.api.js";
 import { modifyPassword } from "../api/profile.api.js";
 import { getRelationshipByUser } from "../api/user_client.api.js";
+import { showFieldErrors } from "../components/field-errors.js";
 import {
   createHeader,
   getPageRequestOptions,
@@ -208,6 +209,14 @@ async function changePassword(inputs, closeModal) {
       message: "La contraseña se ha actualizado correctamente.",
     });
   } catch (error) {
+    const fields = {
+      current_password: inputs.currentPassword,
+      new_password: inputs.newPassword,
+    };
+    if (showFieldErrors(error, fields)) {
+      return;
+    }
+
     showNotification({
       type: "error",
       title: "No se ha podido modificar la contraseña",

@@ -1,4 +1,5 @@
 import { register } from "../api/auth.api.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 
 const REGISTRATION_DISABLED = true;
 
@@ -14,7 +15,8 @@ if (REGISTRATION_DISABLED) {
 async function submitRegistration(event) {
   event.preventDefault();
   const registerMessage = document.querySelector("#register-message");
-  const formData = new FormData(event.currentTarget);
+  const form = event.currentTarget;
+  const formData = new FormData(form);
 
   const credentials = {
     email: formData.get("email"),
@@ -29,7 +31,12 @@ async function submitRegistration(event) {
 
     window.location.replace("/index.html");
   } catch (error) {
-    registerMessage.textContent =
-      error.message || "No se ha podido crear la cuenta.";
+    const fields = getInputsByName(form.elements);
+    registerMessage.textContent = "";
+    if (showFieldErrors(error, fields)) {
+      return;
+    }
+
+    registerMessage.textContent = error.message || "No se ha podido crear la cuenta.";
   }
 }

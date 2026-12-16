@@ -1,4 +1,5 @@
 import { modifyTag } from "../api/tag.api.js";
+import { showFieldErrors } from "../components/field-errors.js";
 import {
   createTagEditorFields,
   getTagChanges,
@@ -81,6 +82,10 @@ async function saveTagChanges(tag, modal, refreshTable) {
     const savedTag = await modifyTag(changes, tag.id);
     Object.assign(tag, savedTag);
   } catch (error) {
+    if (showFieldErrors(error, modal.inputs)) {
+      return;
+    }
+
     modal.statusMessage.textContent = error.message;
     modal.statusMessage.hidden = false;
     return;

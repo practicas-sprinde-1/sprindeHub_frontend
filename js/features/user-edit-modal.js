@@ -1,6 +1,7 @@
 import { getLightClients } from "../api/client.api.js";
 import { modifyUser } from "../api/user.api.js";
 import { getRelationshipByUser } from "../api/user_client.api.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 import { createCheckboxListManager } from "../components/checkbox-list-manager.js";
 import { showNotification } from "../components/notifications.js";
 
@@ -152,6 +153,13 @@ async function saveUserChanges({
       message: "Los cambios se han guardado correctamente.",
     });
   } catch (error) {
+    const controls = Object.values(formInputs);
+    const fields = getInputsByName(controls);
+    fields.is_active = formInputs.statusSelect;
+    if (showFieldErrors(error, fields)) {
+      return;
+    }
+
     if (error.status === 409) {
       formInputs.conflictMessage.hidden = false;
       formInputs.conflictMessage.textContent = error.message;

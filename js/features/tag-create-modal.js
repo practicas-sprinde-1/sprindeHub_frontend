@@ -1,5 +1,6 @@
 import { setTag } from "../api/tag.api.js";
 import { getLightClients } from "../api/client.api.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 import { showNotification } from "../components/notifications.js";
 import {
   createTagEditorFields,
@@ -88,6 +89,11 @@ async function saveNewTag(modal, onSaveSuccess) {
   try {
     await setTag(tagData);
   } catch (error) {
+    const fields = getInputsByName(modal.form.elements);
+    if (showFieldErrors(error, fields)) {
+      showFormStatus(modal, "");
+      return;
+    }
     showFormStatus(modal, error.message);
     return;
   } finally {

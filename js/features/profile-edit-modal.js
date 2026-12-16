@@ -1,4 +1,5 @@
 import { modifyProfile } from "../api/profile.api.js";
+import { showFieldErrors } from "../components/field-errors.js";
 import { showNotification } from "../components/notifications.js";
 
 export function createEditProfileModal(user, onSaved) {
@@ -73,6 +74,10 @@ async function saveProfileChanges(onSaved, overlay, inputs) {
       message: "Los datos se han guardado correctamente.",
     });
   } catch (error) {
+    if (showFieldErrors(error, inputs)) {
+      return;
+    }
+
     showNotification({
       type: "error",
       title: "No se ha podido modificar el perfil",

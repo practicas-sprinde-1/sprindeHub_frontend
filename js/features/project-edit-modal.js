@@ -28,12 +28,9 @@ import {
   modifyService,
   setService,
 } from "../api/service.api.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 import { showNotification } from "../components/notifications.js";
-import {
-  configureUrlInput,
-  showUrlError,
-  validateUrlInput,
-} from "../utils/project-url.js";
+import { configureUrlInput, validateUrlInput } from "../utils/project-url.js";
 
 const SAVE_ERROR_DURATION = 7000;
 
@@ -139,6 +136,12 @@ async function saveProject(project, form, clients, onSaveSuccess, overlay) {
     }
   } catch (error) {
     if (!dataSaved) {
+      const controls = Object.values(form);
+      const fields = getInputsByName(controls);
+      if (showFieldErrors(error, fields)) {
+        return;
+      }
+
       showNotification({
         type: "error",
         title: "No se ha podido modificar el proyecto",
@@ -304,7 +307,7 @@ function createTypedUrlSection(sectionOptions) {
     createEditorSections: (item) => {
       const type = createSelect(typeOptions, item.type || typeOptions[0][0]);
       type.name = "type";
-      const url = createInput("url", item.url, "", "Introduce una url válida");
+      const url = createInput("url", item.url, "url", "Introduce una url válida");
       return {
         inputElements: [type, url],
         getChanges: () => ({
@@ -332,7 +335,7 @@ function createServiceSection(services, projectId) {
       const nameInput = createInput(
         "text",
         service.name,
-        "",
+        "name",
         "Nombre del servicio",
       );
       nameInput.required = true;
@@ -373,7 +376,7 @@ function createDomainSection(domains, projectId) {
     updateItem: modifyDomain,
     deleteItem: deleteDomain,
     createEditorSections: (domain) => {
-      const url = createInput("url", domain.url, "", "URL del dominio");
+      const url = createInput("url", domain.url, "url", "URL del dominio");
       return {
         inputElements: [url],
         getChanges: () => ({ url: url.value.trim() }),
@@ -402,8 +405,9 @@ function createCommandSection(commands, projectId) {
     },
     deleteItem: deleteCommand,
     createEditorSections: (command) => {
-      const name = createInput("text", command.name, "", "Nombre del comando");
+      const name = createInput("text", command.name, "name", "Nombre del comando");
       const instruction = document.createElement("textarea");
+      instruction.name = "instruction";
       instruction.value = command.instruction;
       instruction.placeholder = "Instrucción";
       instruction.rows = 4;
@@ -445,8 +449,8 @@ function createLinkSection(links, projectId) {
     updateItem: modifyLink,
     deleteItem: deleteLink,
     createEditorSections: (link) => {
-      const title = createInput("text", link.title, "", "Título");
-      const url = createInput("url", link.url, "", "URL de documentación");
+      const title = createInput("text", link.title, "title", "Título");
+      const url = createInput("url", link.url, "url", "URL de documentación");
       return {
         inputElements: [title, url],
         getChanges: () => ({
@@ -481,10 +485,11 @@ function createNoteSection(notes, projectId) {
       const description = createInput(
         "text",
         note.description,
-        "",
+        "description",
         "Título de la nota",
       );
       const content = document.createElement("textarea");
+      content.name = "content";
       content.value = note.content;
       content.placeholder = "Contenido de la nota";
       content.rows = 4;
@@ -583,10 +588,8 @@ function renderItemEditor(listItem, item, editableSection, isNew = false) {
       editableSection.hasSavedChanges = true;
       renderItemReadView(listItem, savedItem, editableSection);
     } catch (error) {
-      const validationErrors = error.validationErrors ?? [];
-      const urlError = validationErrors.find((issue) => issue.field === "url");
-      if (urlInput && urlError) {
-        showUrlError(urlInput, saveError, urlError.message);
+      const fields = getInputsByName(inputElements);
+      if (showFieldErrors(error, fields)) {
         return;
       }
 
