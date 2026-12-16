@@ -18,6 +18,7 @@
 
 .command-content code {
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
   color: var(--text);
   font-family: Consolas, "Courier New", monospace;
   font-size: 13px;

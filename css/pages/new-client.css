@@ -51,7 +51,7 @@
   font-size: 15px;
 }
 
-#client-form {
+#client-form:not([hidden]) {
   display: grid;
   gap: 20px;
 }

@@ -1,7 +1,11 @@
 import { login } from "../api/auth.api.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 
 const loginForm = document.querySelector("#login-form");
 const loginMessage = document.querySelector("#login-message");
+
+loginMessage.textContent = sessionStorage.getItem("loginMessage") ?? "";
+sessionStorage.removeItem("loginMessage");
 
 loginForm.addEventListener("submit", handleLoginSubmit);
 
@@ -17,8 +21,13 @@ async function handleLoginSubmit(event) {
     storeSessionTokens(tokenData);
     window.location.replace("/index.html");
   } catch (error) {
-    loginMessage.textContent =
-      error.message || "No se ha podido iniciar sesión.";
+    const fields = getInputsByName(loginForm.elements);
+    loginMessage.textContent = "";
+    if (showFieldErrors(error, fields)) {
+      return;
+    }
+
+    loginMessage.textContent = error.message || "No se ha podido iniciar sesión.";
   }
 }
 

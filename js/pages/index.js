@@ -1,5 +1,10 @@
 import { createPaginatedTable } from "../components/paginated-table.js";
-import { createHeader } from "../components/header.js";
+import {
+  closePageOverlays,
+  createHeader,
+  getPageRequestOptions,
+  loadSessionWithRetry,
+} from "../components/header.js";
 import { createDetailCard } from "../components/detail-card.js";
 import { openNewClientModal } from "../features/client-create-modal.js";
 import { createEditModalProject } from "../features/project-edit-modal.js";
@@ -15,7 +20,7 @@ import {
 import { getCommandsByProjectId } from "../api/command.api.js";
 import { getLinksByProjectId } from "../api/link.api.js";
 import { getNotesByProjectId } from "../api/note.api.js";
-import { getProfile } from "../api/profile.api.js";
+import { hasWriterRole } from "../utils/writer-role.js";
 
 const DETAIL_CARD_SETTINGS = {
   commands: {
@@ -46,6 +51,7 @@ const DETAIL_CARD_SETTINGS = {
 const headerContainer = document.querySelector("#header-container");
 const tableBody = document.querySelector("#projects-table-body");
 const tableStatusMessage = document.querySelector("#projects-status");
+const retryProjectsButton = document.querySelector("#retry-projects");
 const searchInput = document.querySelector("#input-index");
 const recordsPerPageSelect = document.querySelector("#records-per-page");
 const previousPageButton = document.querySelector("#previous-page");
@@ -67,7 +73,8 @@ let isProjectActionInProgress = false;
 let openedDetailCard;
 let latestDetailLoadId = 0;
 
-const projectsTable = createPaginatedTable({
+const currentUser = await loadSessionWithRetry();
+const projectsTable = currentUser && createPaginatedTable({
   tableBody,
   searchInput,
   recordsPerPageSelect,
@@ -76,35 +83,77 @@ const projectsTable = createPaginatedTable({
   pageInformation,
   loadPage: loadProjectsPage,
   createRow: createProjectRow,
-  errorTitle: "Error al cargar los proyectos",
+  getRequestOptions: getPageRequestOptions,
   initialFilters: { view: "active" },
   onLoad: () => {
     isLoadingProjects = true;
+    retryProjectsButton.hidden = true;
     updateProjectActionButtons();
     clearProjectSelection();
     closeProjectDetail();
     showTableStatus("Cargando proyectos...");
   },
+  onLoadError: (error) => {
+    tableBody.replaceChildren();
+    let message = "No se han podido cargar los proyectos.";
+    if (error.status === 422) {
+      message = error.message;
+    }
+    showTableStatus(message);
+    retryProjectsButton.hidden = false;
+  },
   onLoadEnd: () => {
     isLoadingProjects = false;
     updateProjectActionButtons();
-    showTableStatus("");
+    if (retryProjectsButton.hidden) showTableStatus("");
   },
 });
 
-registerEventListeners();
-await configureHeader();
-await loadProjects();
+if (currentUser) {
+  configureHeader();
+  registerEventListeners();
+  await loadProjects();
+}
 
-async function configureHeader() {
-  const currentUser = await getProfile();
-
+function configureHeader() {
   sessionStorage.setItem("userInfo", JSON.stringify(currentUser));
-  const header = createHeader(currentUser.username, "./pages/profile.html");
+  const header = createHeader(
+    currentUser,
+    "./pages/profile.html",
+    refreshRestoredProjects,
+  );
   headerContainer.append(header);
+
+  showProjectWriteDeniedNotification();
+
+  if (currentUser.role === "ADMIN") {
+    createClientButton.hidden = false;
+    createClientButton.addEventListener("click", openCreateClientModal);
+  }
+
+  if (hasWriterRole(currentUser)) {
+    createProjectButton.hidden = false;
+    editProjectButton.hidden = false;
+    deleteProjectButton.hidden = false;
+    createProjectButton.addEventListener("click", openCreateProjectPage);
+    editProjectButton.addEventListener("click", openEditProjectModal);
+    deleteProjectButton.addEventListener("click", openDeleteProjectConfirmation);
+  }
+}
+
+function showProjectWriteDeniedNotification() {
+  if (!sessionStorage.getItem("projectWriteDenied")) return;
+
+  sessionStorage.removeItem("projectWriteDenied");
+  showNotification({
+    type: "warning",
+    title: "No puedes crear proyectos",
+    message: "Tu cuenta tiene acceso de solo lectura.",
+  });
 }
 
 function registerEventListeners() {
+  retryProjectsButton.addEventListener("click", loadProjects);
   archivedProjectsButton.addEventListener("click", () => {
     projectsTable.setFilters({ view: "archived" });
   });
@@ -116,29 +165,30 @@ function registerEventListeners() {
   favoriteProjectsButton.addEventListener("click", () => {
     projectsTable.setFilters({ view: "favorites" });
   });
-
-  createProjectButton.addEventListener("click", openCreateProjectPage);
-  createClientButton.addEventListener("click", openCreateClientModal);
-  editProjectButton.addEventListener("click", openEditProjectModal);
-  deleteProjectButton.addEventListener("click", openDeleteProjectConfirmation);
 }
 
 function loadProjects() {
   return projectsTable.load();
 }
 
-function loadProjectsPage({ limit, offset, search, filters }) {
+function refreshRestoredProjects() {
+  closePageOverlays();
+  isProjectActionInProgress = false;
+  return projectsTable.reload();
+}
+
+function loadProjectsPage({ limit, offset, search, filters, requestOptions }) {
   const view = filters.view;
 
   if (view === "favorites") {
-    return getFavoriteProjects(limit, offset, search);
+    return getFavoriteProjects(limit, offset, search, requestOptions);
   }
 
   if (view === "archived") {
-    return getArchivedProjects(limit, offset, search);
+    return getArchivedProjects(limit, offset, search, requestOptions);
   }
 
-  return getProjects("projects", limit, offset, search);
+  return getProjects("projects", limit, offset, search, requestOptions);
 }
 
 function showTableStatus(message) {
@@ -238,9 +288,12 @@ function createDomainsCell(domains) {
 
   domains.forEach((domain) => {
     const link = document.createElement("a");
+    const lowercaseUrl = domain.url.toLowerCase();
+    const hasProtocol =
+      lowercaseUrl.startsWith("http://") || lowercaseUrl.startsWith("https://");
 
     link.classList.add("domain-link");
-    link.href = `https://${domain.url}`;
+    link.href = hasProtocol ? domain.url : `https://${domain.url}`;
     link.target = "_blank";
     link.textContent = domain.url;
     cell.append(link);
@@ -258,6 +311,7 @@ function createDetailButtonCell(project, row, contentType) {
   button.type = "button";
   button.textContent = `${project[configuration.countKey]} ${configuration.countLabel}`;
   button.addEventListener("click", async () => {
+    const { signal } = getPageRequestOptions();
     latestDetailLoadId += 1;
     const loadId = latestDetailLoadId;
     button.disabled = true;
@@ -265,7 +319,7 @@ function createDetailButtonCell(project, row, contentType) {
     try {
       const items = await configuration.loadItems(project.id);
       // El detalle solo se abre si sigue siendo la última petición y la fila sigue visible.
-      if (loadId !== latestDetailLoadId || !row.isConnected) {
+      if (signal.aborted || loadId !== latestDetailLoadId || !row.isConnected) {
         return;
       }
 
@@ -283,7 +337,7 @@ function createDetailButtonCell(project, row, contentType) {
         contentType,
       );
     } catch (error) {
-      if (loadId !== latestDetailLoadId || !row.isConnected) {
+      if (signal.aborted || loadId !== latestDetailLoadId || !row.isConnected) {
         return;
       }
 
@@ -293,7 +347,7 @@ function createDetailButtonCell(project, row, contentType) {
         message: error.message,
       });
     } finally {
-      button.disabled = false;
+      if (!signal.aborted) button.disabled = false;
     }
   });
 
@@ -396,30 +450,41 @@ async function openEditProjectModal() {
   }
 
   const projectToEdit = selectedProject;
+  const requestOptions = getPageRequestOptions();
+  const { signal } = requestOptions;
   // El modal todavía no existe mientras se consultan sus datos.
   isProjectActionInProgress = true;
   updateProjectActionButtons();
 
   try {
     // La tabla muestra recuentos. El formulario necesita las listas completas.
-    const editableProject = await getProjectById(projectToEdit.id);
-    const editModal = await createEditModalProject(editableProject, loadProjects);
+    const editableProject = await getProjectById(
+      projectToEdit.id,
+      requestOptions,
+    );
+    if (signal.aborted) return;
+    const editModal = await createEditModalProject(editableProject, () => {
+      if (!signal.aborted) return loadProjects();
+    });
 
     // Si cambió la selección durante la espera, el formulario ya no corresponde a la fila actual.
-    if (selectedProject !== projectToEdit) {
+    if (signal.aborted || selectedProject !== projectToEdit) {
       return;
     }
 
     document.body.append(editModal);
   } catch (error) {
+    if (signal.aborted) return;
     showNotification({
       type: "error",
       title: "No se ha podido abrir la edición del proyecto",
       message: error.message,
     });
   } finally {
-    isProjectActionInProgress = false;
-    updateProjectActionButtons();
+    if (!signal.aborted) {
+      isProjectActionInProgress = false;
+      updateProjectActionButtons();
+    }
   }
 }
 
@@ -435,6 +500,7 @@ function openDeleteProjectConfirmation() {
 
   // El ID queda ligado al proyecto que aparece en el mensaje de confirmación.
   const projectIdToDelete = selectedProject.id;
+  const { signal } = getPageRequestOptions();
   const confirmModal = createConfirmModal(
     "Eliminar proyecto",
     `¿Estás seguro de que deseas eliminar el proyecto "${selectedProject.name}"? Se borrarán también sus registros relacionados.`,
@@ -444,10 +510,12 @@ function openDeleteProjectConfirmation() {
 
       try {
         await deleteProjectById(projectIdToDelete);
-        await loadProjects();
+        if (!signal.aborted) await loadProjects();
       } finally {
-        isProjectActionInProgress = false;
-        updateProjectActionButtons();
+        if (!signal.aborted) {
+          isProjectActionInProgress = false;
+          updateProjectActionButtons();
+        }
       }
     },
   );

@@ -1,16 +1,23 @@
+import { getProfileForProtectedPage } from "../api/profile.api.js";
 import { deleteTag, getTags } from "../api/tag.api.js";
 import { getClientById, getLightClients } from "../api/client.api.js";
-import { createHeader } from "../components/header.js";
+import {
+  closePageOverlays,
+  createHeader,
+  getPageRequestOptions,
+} from "../components/header.js";
 import { createPaginatedTable } from "../components/paginated-table.js";
 import { openNewClientModal } from "../features/client-create-modal.js";
 import { openNewTagModal } from "../features/tag-create-modal.js";
 import { createEditTagModal } from "../features/tag-edit-modal.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
 import { showNotification } from "../components/notifications.js";
+import { hasWriterRole } from "../utils/writer-role.js";
 
 const headerContainer = document.querySelector("#header-container");
 const tableBody = document.querySelector("#tags-table-body");
 const tableStatusMessage = document.querySelector("#tags-status");
+const retryTagsButton = document.querySelector("#retry-tags");
 const searchInput = document.querySelector("#input-tags");
 const recordsPerPageSelect = document.querySelector("#records-per-page");
 const previousPageButton = document.querySelector("#previous-page");
@@ -18,6 +25,7 @@ const nextPageButton = document.querySelector("#next-page");
 const pageInformation = document.querySelector("#page-information");
 const createTagButton = document.querySelector("#button-new-tag");
 const editTagButton = document.querySelector("#button-edit-tag");
+const tagEditStatus = document.querySelector("#tag-edit-status");
 const deleteTagButton = document.querySelector("#button-delete-tag");
 const createClientButton = document.querySelector("#button-new-client");
 
@@ -25,41 +33,84 @@ let selectedTag = null;
 let isLoadingTags = false;
 let isTagActionInProgress = false;
 
-configureHeader();
+let currentUser;
+let tagsTable;
 
-const tagsTable = createPaginatedTable({
-  tableBody,
-  searchInput,
-  recordsPerPageSelect,
-  previousPageButton,
-  nextPageButton,
-  pageInformation,
-  loadPage: loadTagsPage,
-  createRow: createTagRow,
-  errorTitle: "Error al cargar los dispositivos",
-  onLoad: () => {
-    isLoadingTags = true;
-    updateTagActionButtons();
-    clearTagSelection();
-    showTableStatus("Cargando dispositivos...");
-  },
-  onLoadEnd: () => {
-    isLoadingTags = false;
-    updateTagActionButtons();
-  },
+retryTagsButton.addEventListener("click", () => {
+  if (currentUser) {
+    loadTags();
+  } else {
+    start();
+  }
 });
 
-registerEventListeners();
-await loadTags();
+await start();
+
+async function start() {
+  retryTagsButton.hidden = true;
+
+  try {
+    currentUser = await getProfileForProtectedPage();
+  } catch {
+    showTableStatus("No se ha podido comprobar la sesión.");
+    retryTagsButton.hidden = false;
+    return;
+  }
+
+  if (!currentUser) return;
+
+  configureTagsTable();
+  configureHeader();
+  registerEventListeners();
+  await loadTags();
+}
+
+function configureTagsTable() {
+  tagsTable = createPaginatedTable({
+    tableBody,
+    searchInput,
+    recordsPerPageSelect,
+    previousPageButton,
+    nextPageButton,
+    pageInformation,
+    loadPage: loadTagsPage,
+    createRow: createTagRow,
+    getRequestOptions: getPageRequestOptions,
+    onLoad: () => {
+      isLoadingTags = true;
+      retryTagsButton.hidden = true;
+      clearTagSelection();
+      updateTagActionButtons();
+      showTableStatus("Cargando dispositivos...");
+    },
+    onLoadSuccess: updateTableStatus,
+    onLoadError: () => {
+      tableBody.replaceChildren();
+      showTableStatus("No se han podido cargar los dispositivos.");
+      retryTagsButton.hidden = false;
+    },
+    onLoadEnd: () => {
+      isLoadingTags = false;
+      updateTagActionButtons();
+    },
+  });
+}
 
 function configureHeader() {
-  const currentUser = JSON.parse(sessionStorage.getItem("userInfo") || "null");
-  const header = createHeader(currentUser.username, "./profile.html");
+  const header = createHeader(currentUser, "./profile.html", refreshRestoredTags);
   headerContainer.append(header);
 }
 
 function registerEventListeners() {
-  createClientButton.addEventListener("click", openCreateClientModal);
+  if (currentUser.role === "ADMIN") {
+    createClientButton.hidden = false;
+    createClientButton.addEventListener("click", openCreateClientModal);
+  }
+
+  if (!hasWriterRole(currentUser)) return;
+  createTagButton.hidden = false;
+  editTagButton.hidden = false;
+  deleteTagButton.hidden = false;
   createTagButton.addEventListener("click", openCreateTagModal);
   editTagButton.addEventListener("click", openEditTagModal);
   deleteTagButton.addEventListener("click", openDeleteTagConfirmation);
@@ -69,72 +120,50 @@ function loadTags() {
   return tagsTable.load();
 }
 
-async function loadTagsPage({ limit, offset, search }) {
-  try {
-    const tags = await loadTagsWithClients(limit, offset, search);
-    updateTableStatus(tags, search);
-
-    return {
-      items: tags,
-      limit,
-      offset,
-    };
-  } catch (error) {
-    showTableStatus("No se han podido cargar los dispositivos.");
-    throw error;
-  }
+function refreshRestoredTags() {
+  closePageOverlays();
+  isTagActionInProgress = false;
+  return tagsTable.reload();
 }
 
-async function loadTagsWithClients(limit, offset, search) {
-  const tags = await getTags(limit, offset, search);
-  const activeClients = await getLightClients("clients");
+async function loadTagsPage({ limit, offset, search, requestOptions }) {
+  const tags = await getTags(limit, offset, search, requestOptions);
+  if (tags.length === 0) return { items: [], limit, offset };
 
-  const clientsById = await loadClientsForTags(tags, activeClients);
+  const activeClients = await getLightClients("clients", requestOptions);
 
-  const finalTagsList = [];
+  const clientsById = await loadClientsForTags(
+    tags,
+    activeClients,
+    requestOptions,
+  );
 
-  for (const currentTag of tags) {
-    const matchedClient = clientsById.get(currentTag.client_id);
-
-    const tagWithClient = {
-      ...currentTag,
-      client: matchedClient,
-    };
-
-    finalTagsList.push(tagWithClient);
+  const items = [];
+  for (const tag of tags) {
+    const client = clientsById.get(tag.client_id);
+    items.push({ ...tag, client });
   }
 
-  return finalTagsList;
+  return { items, limit, offset };
 }
 
-//Método para cubrir situaciones en las que el cliente está archivado o hay demasiados clientes y getLightData no abarca a todos.
-async function loadClientsForTags(tags, activeClients) {
-  const clientsMap = new Map();
+async function loadClientsForTags(tags, activeClients, requestOptions) {
+  const clientsById = new Map();
 
   for (const client of activeClients) {
-    clientsMap.set(client.id, client);
+    clientsById.set(client.id, client);
   }
 
-  const missingClientIds = [];
-
+  // El listado ligero puede omitir clientes archivados o fuera de su límite.
   for (const tag of tags) {
-    const currentClientId = tag.client_id;
+    const clientId = tag.client_id;
+    if (clientsById.has(clientId)) continue;
 
-    const isNotInMap = !clientsMap.has(currentClientId);
-    const isNotPending = !missingClientIds.includes(currentClientId);
-
-    if (isNotInMap && isNotPending) {
-      missingClientIds.push(currentClientId);
-    }
+    const client = await getClientById(clientId, requestOptions);
+    clientsById.set(clientId, client);
   }
 
-  for (const missingId of missingClientIds) {
-    const missingClient = await getClientById(missingId);
-
-    clientsMap.set(missingClient.id, missingClient);
-  }
-
-  return clientsMap;
+  return clientsById;
 }
 
 function refreshTagsAfterCreate() {
@@ -201,6 +230,7 @@ function selectTag(tag, row) {
   clearTagSelection();
   selectedTag = tag;
   row.classList.add("tag-row-selected");
+  updateTagActionButtons();
 }
 
 function clearTagSelection() {
@@ -210,9 +240,14 @@ function clearTagSelection() {
 }
 
 function updateTagActionButtons() {
+  if (!hasWriterRole(currentUser)) return;
   const shouldDisableTagActions = isLoadingTags || isTagActionInProgress;
-  editTagButton.disabled = shouldDisableTagActions;
+  const isClientArchived = selectedTag?.client.is_active === false;
+  editTagButton.disabled = shouldDisableTagActions || isClientArchived;
   deleteTagButton.disabled = shouldDisableTagActions;
+  tagEditStatus.textContent = isClientArchived
+    ? "El cliente está archivado. Puedes consultar el dispositivo, pero no modificarlo."
+    : "";
 }
 
 function hasOpenModal() {
@@ -235,7 +270,10 @@ function openCreateTagModal() {
     return;
   }
 
-  openNewTagModal(refreshTagsAfterCreate);
+  const { signal } = getPageRequestOptions();
+  openNewTagModal(() => {
+    if (!signal.aborted) return refreshTagsAfterCreate();
+  });
 }
 
 function openCreateClientModal() {
@@ -247,7 +285,7 @@ function openCreateClientModal() {
 }
 
 function openEditTagModal() {
-  if (isLoadingTags || isTagActionInProgress || hasOpenModal()) {
+  if (editTagButton.disabled || hasOpenModal()) {
     return;
   }
 
@@ -256,7 +294,10 @@ function openEditTagModal() {
     return;
   }
 
-  const editModal = createEditTagModal(selectedTag, loadTags);
+  const { signal } = getPageRequestOptions();
+  const editModal = createEditTagModal(selectedTag, () => {
+    if (!signal.aborted) return loadTags();
+  });
   document.body.append(editModal);
   editModal.showModal();
 }
@@ -272,6 +313,7 @@ function openDeleteTagConfirmation() {
   }
 
   const tagIdToDelete = selectedTag.id;
+  const { signal } = getPageRequestOptions();
   const tagType = selectedTag.tag_type || "Sin tipo";
   const confirmModal = createConfirmModal(
     "Borrar dispositivo",
@@ -283,15 +325,19 @@ function openDeleteTagConfirmation() {
 
       try {
         await deleteTag(tagIdToDelete);
+        if (signal.aborted) return;
         await loadTags();
+        if (signal.aborted) return;
         showNotification({
           type: "success",
           title: "Dispositivo borrado",
           message: "El dispositivo se ha borrado correctamente.",
         });
       } finally {
-        isTagActionInProgress = false;
-        updateTagActionButtons();
+        if (!signal.aborted) {
+          isTagActionInProgress = false;
+          updateTagActionButtons();
+        }
       }
     },
   );

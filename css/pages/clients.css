@@ -289,3 +289,7 @@ main {
   color: var(--muted);
   font-size: 14px;
 }
+
+#retry-clients {
+  margin: 0 28px 20px;
+}

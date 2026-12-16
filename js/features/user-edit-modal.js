@@ -1,10 +1,7 @@
 import { getLightClients } from "../api/client.api.js";
 import { modifyUser } from "../api/user.api.js";
-import {
-  assignUserToClient,
-  getRelationshipByUser,
-  revokeClientAccess,
-} from "../api/user_client.api.js";
+import { getRelationshipByUser } from "../api/user_client.api.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 import { createCheckboxListManager } from "../components/checkbox-list-manager.js";
 import { showNotification } from "../components/notifications.js";
 
@@ -29,7 +26,6 @@ export async function createEditUserModal(user, refreshUsers) {
       refreshUsers,
       overlay,
       formInputs,
-      clients,
       initialClientIds,
       clientAccessList,
     });
@@ -50,11 +46,17 @@ export async function createEditUserModal(user, refreshUsers) {
 }
 
 function createUserFormInputs(user) {
-  const roleSelect = createRoleSelect();
-  const { field: statusField, select: statusSelect } = createUserStatusField(
-    user.is_active,
-  );
+  const roleSelect = createRoleSelect(user.role);
+  const { field: statusField, select: statusSelect, conflictMessage } =
+    createUserStatusField(user.is_active);
   roleSelect.value = user.role;
+  roleSelect.setAttribute("aria-describedby", conflictMessage.id);
+  const clearConflict = () => {
+    conflictMessage.textContent = "";
+    conflictMessage.hidden = true;
+  };
+  roleSelect.addEventListener("change", clearConflict);
+  statusSelect.addEventListener("change", clearConflict);
 
   return {
     emailInput: createUserInput("email", "email", user.email),
@@ -62,6 +64,8 @@ function createUserFormInputs(user) {
     roleSelect,
     statusField,
     statusSelect,
+    conflictMessage,
+    clearConflict,
   };
 }
 
@@ -93,7 +97,14 @@ function createModalActions(overlay, onSave) {
   saveButton.type = "button";
   saveButton.classList.add("modal-save-button");
   saveButton.textContent = "Guardar";
-  saveButton.addEventListener("click", onSave);
+  saveButton.addEventListener("click", async () => {
+    saveButton.disabled = true;
+    try {
+      await onSave();
+    } finally {
+      saveButton.disabled = false;
+    }
+  });
 
   const actions = document.createElement("div");
   actions.classList.add("modal-actions");
@@ -106,10 +117,10 @@ async function saveUserChanges({
   refreshUsers,
   overlay,
   formInputs,
-  clients,
   initialClientIds,
   clientAccessList,
 }) {
+  formInputs.clearConflict();
   try {
     const userChanges = getUserChanges(formInputs);
 
@@ -117,17 +128,22 @@ async function saveUserChanges({
       return;
     }
 
-    user.email = userChanges.email;
-    user.username = userChanges.username;
-    user.role = userChanges.role;
-    user.is_active = userChanges.isActive;
+    const selectedClientIds = clientAccessList.getSelectedClientIds();
+    const addedClientIds = selectedClientIds.filter(
+      (clientId) => !initialClientIds.includes(clientId),
+    );
+    const removedClientIds = initialClientIds.filter(
+      (clientId) => !selectedClientIds.includes(clientId),
+    );
 
-    await saveUserAndClients({
-      user,
-      clients,
-      initialClientIds,
-      selectedClientIds: clientAccessList.getSelectedClientIds(),
-    });
+    await modifyUser(
+      {
+        ...userChanges,
+        add_client_ids: addedClientIds,
+        remove_client_ids: removedClientIds,
+      },
+      user.id,
+    );
 
     refreshUsers();
     overlay.remove();
@@ -137,6 +153,19 @@ async function saveUserChanges({
       message: "Los cambios se han guardado correctamente.",
     });
   } catch (error) {
+    const controls = Object.values(formInputs);
+    const fields = getInputsByName(controls);
+    fields.is_active = formInputs.statusSelect;
+    if (showFieldErrors(error, fields)) {
+      return;
+    }
+
+    if (error.status === 409) {
+      formInputs.conflictMessage.hidden = false;
+      formInputs.conflictMessage.textContent = error.message;
+      return;
+    }
+
     showNotification({
       type: "error",
       title: "No se ha podido modificar el usuario",
@@ -163,65 +192,11 @@ function getUserChanges({
     email,
     username,
     role: roleSelect.value,
-    isActive: statusSelect.value === "true",
+    is_active: statusSelect.value === "true",
   };
 }
 
-async function saveUserAndClients({
-  user,
-  clients,
-  initialClientIds,
-  selectedClientIds,
-}) {
-  await modifyUser(user, user.id);
-  await updateClientAccess(
-    user.id,
-    clients,
-    initialClientIds,
-    selectedClientIds,
-  );
-}
-
-async function updateClientAccess(
-  userId,
-  clients,
-  initialClientIds,
-  selectedClientIds,
-) {
-  const { addedClients, removedClients } = getClientAccessChanges(
-    clients,
-    initialClientIds,
-    selectedClientIds,
-  );
-
-  for (const client of addedClients) {
-    await assignUserToClient({ client_id: client.id }, userId);
-  }
-
-  for (const client of removedClients) {
-    await revokeClientAccess(userId, client.id);
-  }
-}
-
-function getClientAccessChanges(clients, initialClientIds, selectedClientIds) {
-  const addedClientIds = selectedClientIds.filter(
-    (clientId) => !initialClientIds.includes(clientId),
-  );
-  const removedClientIds = initialClientIds.filter(
-    (clientId) => !selectedClientIds.includes(clientId),
-  );
-
-  return {
-    addedClients: clients.filter((client) =>
-      addedClientIds.includes(client.id),
-    ),
-    removedClients: clients.filter((client) =>
-      removedClientIds.includes(client.id),
-    ),
-  };
-}
-
-function createRoleSelect() {
+function createRoleSelect(currentRole) {
   const select = document.createElement("select");
   select.name = "role";
   select.id = "edit-user-role";
@@ -235,6 +210,13 @@ function createRoleSelect() {
   userOption.textContent = "USER";
 
   select.append(adminOption, userOption);
+  if (currentRole === "GUEST") {
+    const guestOption = document.createElement("option");
+    guestOption.value = "GUEST";
+    guestOption.textContent = "Invitado";
+    select.append(guestOption);
+  }
+
   return select;
 }
 
@@ -280,10 +262,17 @@ function createUserStatusField(isActive = true) {
   select.addEventListener("change", updateStatusIndicator);
   updateStatusIndicator();
 
-  statusContainer.append(indicator, select);
-  field.append(label, statusContainer);
+  const conflictMessage = document.createElement("p");
+  conflictMessage.id = "edit-user-conflict";
+  conflictMessage.className = "edit-user-conflict";
+  conflictMessage.setAttribute("role", "alert");
+  conflictMessage.hidden = true;
+  select.setAttribute("aria-describedby", conflictMessage.id);
 
-  return { field, select };
+  statusContainer.append(indicator, select);
+  field.append(label, statusContainer, conflictMessage);
+
+  return { field, select, conflictMessage };
 }
 
 function createField(labelText, input) {

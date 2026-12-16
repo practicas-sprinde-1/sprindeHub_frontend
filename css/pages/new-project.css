@@ -51,7 +51,7 @@
   font-size: 15px;
 }
 
-#project-form {
+#project-form:not([hidden]) {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 20px;
@@ -118,8 +118,17 @@
   background-color: var(--blue-light);
 }
 
+#new-client-fields[hidden],
 #existing-client-container[hidden] {
   display: none;
+}
+
+#existing-client-status {
+  margin: 0;
+}
+
+#existing-client-status:empty {
+  position: absolute;
 }
 
 #project-form input,
@@ -145,6 +154,14 @@
 #project-form button:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+.project-url-error {
+  color: var(--notification-danger);
+}
+
+.project-url-error:empty {
+  display: none;
 }
 
 .collection-list {
@@ -184,6 +201,7 @@
 }
 
 #use-existing-client,
+#retry-existing-clients,
 #project-form [data-action="add-item"],
 #cancel-existing-client {
   justify-self: start;

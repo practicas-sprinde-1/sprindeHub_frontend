@@ -34,6 +34,7 @@
               class="button-new-project"
               id="button-new-project"
               type="button"
+              hidden
             >
               + Nuevo proyecto
             </button>
@@ -41,6 +42,7 @@
               class="button-new-client"
               id="button-new-client"
               type="button"
+              hidden
             >
               + Nuevo cliente
             </button>
@@ -49,6 +51,7 @@
               id="button-edit-project"
               type="button"
               disabled
+              hidden
             >
               Modificar Proyecto
             </button>
@@ -57,6 +60,7 @@
               id="button-delete-project"
               type="button"
               disabled
+              hidden
             >
               Eliminar Proyecto
             </button>
@@ -115,6 +119,7 @@
         <p id="projects-status" role="status" aria-live="polite">
           Cargando proyectos...
         </p>
+        <button id="retry-projects" type="button" hidden>Reintentar</button>
 
         <div class="pagination">
           <label for="records-per-page">

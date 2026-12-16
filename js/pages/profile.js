@@ -1,42 +1,82 @@
-import { getClientById } from "../api/client.api.js";
-import { getProfile, modifyPassword } from "../api/profile.api.js";
+import { getClientById, getClients } from "../api/client.api.js";
+import { modifyPassword } from "../api/profile.api.js";
 import { getRelationshipByUser } from "../api/user_client.api.js";
-import { createHeader } from "../components/header.js";
+import { showFieldErrors } from "../components/field-errors.js";
+import {
+  createHeader,
+  getPageRequestOptions,
+  loadSessionWithRetry,
+} from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
 import { createEditProfileModal } from "../features/profile-edit-modal.js";
 
 const MIN_PASSWORD_LENGTH = 10;
 
-const currentUser = await getProfile();
+const currentUser = await loadSessionWithRetry();
+const headerContainer = document.querySelector("#header-container");
+const clientsList = document.querySelector("#user-list-clients");
+const clientsStatus = document.querySelector("#user-clients-status");
+const retryClientsButton = document.querySelector("#retry-user-clients");
 
-renderHeader(currentUser);
-renderUser(currentUser);
-registerProfileActions(currentUser);
-
-function renderHeader(user) {
-  const headerContainer = document.querySelector("#header-container");
-  headerContainer.append(createHeader(user.username, "./profile.html"));
-
-  document.title = `${user.username} - Sprinde`;
-  document.querySelector("#user-title").textContent = user.email;
+if (currentUser) {
+  const header = createHeader(currentUser, "./profile.html", loadUserClients);
+  headerContainer.append(header);
+  retryClientsButton.addEventListener("click", loadUserClients);
+  renderUserDetails(currentUser);
+  loadUserClients();
+  registerProfileActions(currentUser);
 }
 
-async function renderUser(user) {
-  const clientsList = document.querySelector("#user-list-clients");
+async function loadUserClients() {
+  const requestOptions = getPageRequestOptions();
+  const { signal } = requestOptions;
+  if (signal.aborted) return;
   clientsList.replaceChildren();
+  clientsStatus.textContent = "Cargando clientes...";
+  clientsStatus.hidden = false;
+  retryClientsButton.hidden = true;
 
-  const clients = await getClientsForUser(user.id);
-  renderClients(clientsList, clients);
-  renderUserDetails(user);
+  try {
+    const clients = await getClientsForUser(currentUser, requestOptions);
+    if (signal.aborted) return;
+    renderClients(clientsList, clients);
+    clientsStatus.hidden = true;
+  } catch {
+    if (signal.aborted) return;
+    clientsList.replaceChildren();
+    clientsStatus.textContent = "No se han podido cargar los clientes.";
+    retryClientsButton.hidden = false;
+  }
 }
 
-async function getClientsForUser(userId) {
-  const relationships = await getRelationshipByUser(userId);
+async function getClientsForUser(user, requestOptions) {
+  if (user.role !== "ADMIN") {
+    return getAccessibleClients(requestOptions);
+  }
+
+  const relationships = await getRelationshipByUser(user.id, requestOptions);
   const clients = [];
 
   for (const relationship of relationships) {
-    const client = await getClientById(relationship.client_id);
+    const client = await getClientById(relationship.client_id, requestOptions);
     clients.push(client);
+  }
+
+  return clients;
+}
+
+async function getAccessibleClients(requestOptions) {
+  const clients = [];
+
+  for (const entity of ["clients", "clients/archived"]) {
+    let offset = 0;
+    let total;
+    do {
+      const page = await getClients(entity, 100, offset, "", requestOptions);
+      clients.push(...page.items);
+      offset += page.limit;
+      total = page.total;
+    } while (offset < total);
   }
 
   return clients;
@@ -55,9 +95,19 @@ function renderClients(clientsList, clients) {
 }
 
 function renderUserDetails(user) {
+  const profileLink = headerContainer.querySelector(".main-header-profile");
+  profileLink.textContent = user.username;
+  document.title = `${user.username} - Sprinde`;
+  document.querySelector("#user-title").textContent = user.email;
   document.querySelector("#user-email").textContent = user.email;
   document.querySelector("#user-name").textContent = user.username;
   document.querySelector("#user-role").textContent = user.role;
+}
+
+function updateProfile(savedUser) {
+  Object.assign(currentUser, savedUser);
+  sessionStorage.setItem("userInfo", JSON.stringify(currentUser));
+  renderUserDetails(currentUser);
 }
 
 function registerProfileActions(user) {
@@ -65,7 +115,7 @@ function registerProfileActions(user) {
   const editPasswordButton = document.querySelector(".button-edit-password");
 
   editProfileButton.addEventListener("click", () => {
-    openModal(() => createEditProfileModal(user, renderUser));
+    openModal(() => createEditProfileModal(user, updateProfile));
   });
 
   editPasswordButton.addEventListener("click", () => {
@@ -159,6 +209,14 @@ async function changePassword(inputs, closeModal) {
       message: "La contraseña se ha actualizado correctamente.",
     });
   } catch (error) {
+    const fields = {
+      current_password: inputs.currentPassword,
+      new_password: inputs.newPassword,
+    };
+    if (showFieldErrors(error, fields)) {
+      return;
+    }
+
     showNotification({
       type: "error",
       title: "No se ha podido modificar la contraseña",
@@ -170,9 +228,9 @@ async function changePassword(inputs, closeModal) {
 
 function readPasswordChange(inputs) {
   return {
-    currentPassword: inputs.currentPassword.value.trim(),
-    newPassword: inputs.newPassword.value.trim(),
-    passwordConfirmation: inputs.passwordConfirmation.value.trim(),
+    currentPassword: inputs.currentPassword.value,
+    newPassword: inputs.newPassword.value,
+    passwordConfirmation: inputs.passwordConfirmation.value,
   };
 }
 

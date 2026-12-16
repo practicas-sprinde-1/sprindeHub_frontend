@@ -31,7 +31,7 @@
   outline-offset: 3px;
 }
 
-#client-detail {
+#client-detail:not([hidden]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: start;
@@ -97,7 +97,7 @@
   color: var(--test);
 }
 
-.client-actions {
+.client-actions:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;

@@ -1,9 +1,11 @@
 import { setTag } from "../api/tag.api.js";
 import { getLightClients } from "../api/client.api.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 import { showNotification } from "../components/notifications.js";
 import {
   createTagEditorFields,
   getTagChanges,
+  validateTagFields,
 } from "../components/tag-form.js";
 
 export async function openNewTagModal(onSaveSuccess) {
@@ -74,6 +76,7 @@ async function loadClients(modal) {
 }
 async function saveNewTag(modal, onSaveSuccess) {
   if (modal.isSaving || modal.formFields.disabled) return;
+  if (!validateTagFields(modal.inputs)) return;
 
   const formValues = modal.form.elements;
   const tagData = {
@@ -86,6 +89,11 @@ async function saveNewTag(modal, onSaveSuccess) {
   try {
     await setTag(tagData);
   } catch (error) {
+    const fields = getInputsByName(modal.form.elements);
+    if (showFieldErrors(error, fields)) {
+      showFormStatus(modal, "");
+      return;
+    }
     showFormStatus(modal, error.message);
     return;
   } finally {

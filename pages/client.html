@@ -22,7 +22,7 @@
       <div class="client-topbar">
         <a class="back-link" href="../index.html">Volver a proyectos</a>
 
-        <div class="client-actions">
+        <div class="client-actions" hidden>
           <button
             class="button-favorite-client"
             id="button-favorite-client"
@@ -30,16 +30,17 @@
           >
             Añadir a favoritos
           </button>
-          <button class="button-edit-client" type="button">
+          <button class="button-edit-client" type="button" hidden>
             Modificar cliente
           </button>
-          <button class="button-delete-client" type="button">
+          <button class="button-delete-client" type="button" hidden>
             Borrar cliente
           </button>
         </div>
       </div>
 
-      <p id="client-error" hidden></p>
+      <p id="client-error" role="alert" hidden></p>
+      <button id="retry-client-detail" type="button" hidden>Reintentar</button>
 
       <section id="client-detail" hidden>
         <header class="client-header">

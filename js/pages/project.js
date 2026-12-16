@@ -1,7 +1,13 @@
-import { createHeader } from "../components/header.js";
+import { getProfileForProtectedPage } from "../api/profile.api.js";
+import {
+  closePageOverlays,
+  createHeader,
+  getPageRequestOptions,
+} from "../components/header.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
 import { renderCommands } from "../utils/render-commands.js";
 import { renderDocumentationLinks } from "../utils/render-documentation-links.js";
+import { renderDetailError } from "../utils/render-detail-error.js";
 import { renderNotes } from "../utils/render-notes.js";
 import { createEditModalProject } from "../features/project-edit-modal.js";
 import {
@@ -11,31 +17,101 @@ import {
   getProjectById,
 } from "../api/project.api.js";
 import { showNotification } from "../components/notifications.js";
+import { hasWriterRole } from "../utils/writer-role.js";
 
-start();
+let currentUser;
+const projectId = getProjectIdFromUrl();
+const projectDetail = document.querySelector("#project-detail");
+const projectActions = document.querySelector(".project-actions");
+const projectError = document.querySelector("#project-error");
+const retryProjectButton = document.querySelector("#retry-project-detail");
+
+retryProjectButton.addEventListener("click", () => {
+  if (currentUser) {
+    loadProjectDetail();
+  } else {
+    start();
+  }
+});
+
+await start();
 
 async function start() {
-  const projectId = getProjectIdFromUrl();
-  const project = await getProjectById(projectId);
-  renderHeader(project);
+  retryProjectButton.hidden = true;
 
-  if (!isValidProject(projectId, project)) {
-    showProjectError();
+  try {
+    currentUser = await getProfileForProtectedPage();
+  } catch (error) {
+    renderDetailError(projectError, error.status, retryProjectButton);
     return;
   }
 
-  renderProject(project);
-  document.querySelector("#project-detail").hidden = false;
+  if (!currentUser) return;
+
+  const header = createHeader(
+    currentUser,
+    "./profile.html",
+    refreshRestoredProject,
+  );
+  document.querySelector("#header-container").append(header);
+  window.addEventListener("pagehide", () => {
+    document.title = "Proyecto";
+  });
+  await loadProjectDetail();
 }
 
-function renderHeader(project) {
-  const storedUser = sessionStorage.getItem("userInfo");
-  const user = storedUser ? JSON.parse(storedUser) : undefined;
+function refreshRestoredProject() {
+  closePageOverlays();
+  return loadProjectDetail();
+}
 
-  document
-    .querySelector("#header-container")
-    .append(createHeader(user.username, "./profile.html"));
+async function loadProjectDetail() {
+  const requestOptions = getPageRequestOptions();
+  const { signal } = requestOptions;
+  if (signal.aborted) return;
+  clearProjectDetail();
+  projectError.hidden = true;
+  retryProjectButton.hidden = true;
+  if (!Number.isInteger(projectId) || projectId < 1) {
+    renderDetailError(projectError, 404, retryProjectButton);
+    return;
+  }
 
+  try {
+    const project = await getProjectById(projectId, requestOptions);
+    if (signal.aborted) return;
+    if (!project) {
+      renderDetailError(projectError, 404, retryProjectButton);
+      return;
+    }
+
+    renderProject(project, currentUser);
+    projectDetail.hidden = false;
+    projectActions.hidden = false;
+  } catch (error) {
+    if (signal.aborted) return;
+    clearProjectDetail();
+    renderDetailError(projectError, error.status, retryProjectButton);
+  }
+}
+
+function clearProjectDetail() {
+  projectDetail.hidden = true;
+  projectActions.hidden = true;
+  document.title = "Proyecto";
+  renderClient(null);
+  for (const field of projectDetail.querySelectorAll(
+    "ul, #project-name, #project-description, #project-status",
+  )) {
+    field.replaceChildren();
+  }
+  for (const button of projectActions.querySelectorAll("button")) {
+    button.onclick = null;
+    button.disabled = false;
+  }
+}
+
+function renderProjectHeaderDetails(project) {
   document.title = `${project.name} - Sprinde`;
   renderClient(project.client);
 
@@ -57,29 +133,22 @@ function getProjectIdFromUrl() {
   return Number(searchParams.get("id"));
 }
 
-function isValidProject(projectId, project) {
-  return Number.isInteger(projectId) && projectId >= 1 && Boolean(project);
-}
-
-function showProjectError() {
-  const errorMessage = document.querySelector("#project-error");
-  errorMessage.hidden = false;
-  errorMessage.textContent =
-    "Ha ocurrido algún error con este proyecto. Inténtelo de nuevo más tarde";
-}
-
-function renderProject(project) {
+function renderProject(project, currentUser) {
+  renderProjectHeaderDetails(project);
   renderProjectData(project);
-  renderProjectData(project);
-  configureProjectActions(project);
+  configureProjectActions(project, currentUser);
 }
 
 function renderClient(client) {
-  if (client === null) return;
-
   const clientLink = document.querySelector("#project-client");
-  clientLink.textContent = `Cliente: ${client?.name}`;
-  clientLink.href = `./client.html?id=${client?.id}`;
+  if (!client) {
+    clientLink.textContent = "";
+    clientLink.removeAttribute("href");
+    return;
+  }
+
+  clientLink.textContent = `Cliente: ${client.name}`;
+  clientLink.href = `./client.html?id=${client.id}`;
 }
 
 function renderProjectData(project) {
@@ -149,20 +218,35 @@ function renderCommandsDocsAndNotes(project) {
   );
 }
 
-function configureProjectActions(project) {
-  configureEditAction(project);
+function configureProjectActions(project, currentUser) {
+  const canModifyProject = hasWriterRole(currentUser);
+  configureEditAction(project, currentUser, canModifyProject);
   configureFavoriteAction(project);
-  configureDeleteAction(project);
+  configureDeleteAction(project, canModifyProject);
 }
 
-function configureEditAction(project) {
+function configureEditAction(project, currentUser, canModifyProject) {
   const editButton = document.querySelector("#button-edit-project");
+  editButton.hidden = !canModifyProject;
+  if (!canModifyProject) return;
 
   editButton.onclick = async () => {
     if (document.querySelector(".modal-overlay")) return;
 
-    const modal = await createEditModalProject(project, renderProject);
-    document.body.append(modal);
+    const { signal } = getPageRequestOptions();
+    try {
+      const modal = await createEditModalProject(project, (savedProject) => {
+        if (!signal.aborted) renderProject(savedProject, currentUser);
+      });
+      if (!signal.aborted) document.body.append(modal);
+    } catch (error) {
+      if (signal.aborted) return;
+      showNotification({
+        type: "error",
+        title: "No se ha podido abrir la edición del proyecto",
+        message: error.message,
+      });
+    }
   };
 }
 
@@ -171,17 +255,19 @@ function configureFavoriteAction(project) {
   updateFavoriteButton(favoriteButton, project.is_favorite);
 
   favoriteButton.onclick = async () => {
+    const { signal } = getPageRequestOptions();
     favoriteButton.disabled = true;
     const wasFavorite = project.is_favorite;
 
     try {
       await updateFavoriteStatus(project, wasFavorite);
+      if (signal.aborted) return;
       showFavoriteSuccessNotification(wasFavorite);
       updateFavoriteButton(favoriteButton, project.is_favorite);
     } catch (error) {
-      showFavoriteErrorNotification(wasFavorite, error);
+      if (!signal.aborted) showFavoriteErrorNotification(wasFavorite, error);
     } finally {
-      favoriteButton.disabled = false;
+      if (!signal.aborted) favoriteButton.disabled = false;
     }
   };
 }
@@ -225,12 +311,19 @@ function showFavoriteErrorNotification(wasFavorite, error) {
   });
 }
 
-function configureDeleteAction(project) {
+function configureDeleteAction(project, canModifyProject) {
   const deleteButton = document.querySelector(".button-delete-project");
+  deleteButton.hidden = !canModifyProject;
+  deleteButton.disabled = !canModifyProject;
+  if (!canModifyProject) {
+    deleteButton.onclick = null;
+    return;
+  }
 
   deleteButton.onclick = () => {
     if (document.querySelector(".confirm-overlay")) return;
 
+    const { signal } = getPageRequestOptions();
     const confirmModal = createConfirmModal(
       "Borrar proyecto",
       `¿Estás seguro de que deseas borrar el proyecto "${project.name}"?
@@ -238,7 +331,7 @@ function configureDeleteAction(project) {
       async () => {
         await deleteProjectById(project.id);
         setTimeout(() => {
-          window.location.href = "../index.html";
+          if (!signal.aborted) window.location.href = "../index.html";
         }, 2000);
       },
     );

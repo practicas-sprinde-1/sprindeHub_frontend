@@ -1,26 +1,41 @@
 import { getLightClients } from "../api/client.api.js";
 import { setFullProject } from "../api/project.api.js";
-import { createHeader } from "../components/header.js";
+import { showFieldErrors } from "../components/field-errors.js";
+import {
+  createHeader,
+  getPageRequestOptions,
+  loadSessionWithRetry,
+} from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
+import { hasWriterRole } from "../utils/writer-role.js";
+import { configureUrlInput, validateUrlInput } from "../utils/project-url.js";
 
-start();
+await start();
 
-function start() {
-  const cachedUserData = sessionStorage.getItem("userInfo");
-  const cachedUser = cachedUserData ? JSON.parse(cachedUserData) : undefined;
+async function start() {
+  const currentUser = await loadSessionWithRetry();
+  if (!currentUser) return;
 
-  document
-    .querySelector("#header-container")
-    .append(createHeader(cachedUser.username, "./profile.html"));
+  if (!hasWriterRole(currentUser)) {
+    sessionStorage.setItem("projectWriteDenied", "true");
+    window.location.replace("../index.html");
+    return;
+  }
 
-  configureProjectForm(document.querySelector("#project-form"));
+  const form = document.querySelector("#project-form");
+  const loadExistingClients = configureProjectForm(form, currentUser);
+  document.querySelector("#header-container").append(
+    createHeader(currentUser, "./profile.html", loadExistingClients),
+  );
+  form.hidden = false;
 }
 
-export function configureProjectForm(form) {
-  configureClientSelection(form);
+export function configureProjectForm(form, currentUser) {
+  const loadExistingClients = configureClientSelection(form, currentUser.role === "ADMIN");
   configureCollectionSections(form);
   form.noValidate = true;
   form.addEventListener("submit", (event) => submitProject(event, form));
+  return loadExistingClients;
 }
 
 function configureCollectionSections(form) {
@@ -41,6 +56,9 @@ function configureCollectionSections(form) {
 
 async function submitProject(event, form) {
   event.preventDefault();
+  const clientSelect = form.elements["existing-client-id"];
+  if (clientSelect.required && clientSelect.disabled) return;
+  const { signal } = getPageRequestOptions();
 
   if (!validateRequiredFields(form)) {
     return;
@@ -51,10 +69,31 @@ async function submitProject(event, form) {
     return;
   }
 
+  const project = buildProjectData(form);
+  const fields = getProjectFields(form);
+  const submittedValues = {};
+  for (const [name, field] of Object.entries(fields)) {
+    submittedValues[name] = field.value;
+  }
+
   try {
-    await setFullProject(buildProjectData(form));
-    window.location.href = "../index.html";
+    await setFullProject(project);
+    if (!signal.aborted) window.location.href = "../index.html";
   } catch (error) {
+    if (signal.aborted) return;
+
+    // Un error solo corresponde al valor que se envió al servidor.
+    const unchangedFields = {};
+    for (const [name, field] of Object.entries(fields)) {
+      if (field.value === submittedValues[name]) {
+        unchangedFields[name] = field;
+      }
+    }
+
+    if (showFieldErrors(error, unchangedFields)) {
+      return;
+    }
+
     showNotification({
       type: "error",
       title: "No se pudo guardar el proyecto",
@@ -64,10 +103,48 @@ async function submitProject(event, form) {
   }
 }
 
+function getProjectFields(form) {
+  const fields = {
+    name: form.elements["project-name"],
+    description: form.elements.description,
+    client_id: form.elements["existing-client-id"],
+    "client.name": form.elements["client-name"],
+    "client.cif": form.elements.cif,
+    "client.phone": form.elements.phone,
+  };
+
+  // Conservar la fila enviada aunque se eliminen otras durante la petición.
+  const sections = form.querySelectorAll("[data-collection]");
+  for (const section of sections) {
+    const collection = section.dataset.collection;
+    const rows = section.querySelectorAll(".collection-item");
+    for (const [index, row] of rows.entries()) {
+      const rowPath = `${collection}.${index}`;
+      for (const input of row.querySelectorAll("[data-field]")) {
+        const fieldPath = `${rowPath}.${input.dataset.field}`;
+        fields[fieldPath] = input;
+      }
+    }
+  }
+
+  return fields;
+}
+
+function getUrlErrorElement(input) {
+  const item = input.closest(".collection-item");
+  return item.querySelector(".project-url-error");
+}
+
 function validateRequiredFields(form) {
   const requiredFields = form.querySelectorAll("[required]:not(:disabled)");
 
   for (const field of requiredFields) {
+    if (field.type === "url") {
+      const errorElement = getUrlErrorElement(field);
+      if (!validateUrlInput(field, errorElement)) return false;
+      continue;
+    }
+
     if (field.value.trim() === "") {
       showNotification({
         type: "warning",
@@ -85,7 +162,7 @@ function validateRequiredFields(form) {
 function buildProjectData(form) {
   const projectData = {
     name: form.elements["project-name"].value.trim(),
-    description: form.elements.description.value.trim(),
+    description: form.elements.description.value.trim() || null,
     is_active: true,
     environments: getCollectionData(form, "environments"),
     repositories: getCollectionData(form, "repositories"),
@@ -104,7 +181,7 @@ function buildProjectData(form) {
 
   projectData.client = {
     name: form.elements["client-name"].value.trim(),
-    cif: form.elements.cif.value.trim(),
+    cif: form.elements.cif.value.trim() || null,
     phone: form.elements.phone.value.trim(),
   };
 
@@ -116,6 +193,11 @@ function addCollectionItem(fieldset) {
   const template = document.querySelector(`#${templateId}`);
   const list = fieldset.querySelector(".collection-list");
   const newItem = template.content.cloneNode(true);
+  const urlInput = newItem.querySelector('[data-field="url"]');
+  if (urlInput) {
+    const errorElement = getUrlErrorElement(urlInput);
+    configureUrlInput(urlInput, errorElement);
+  }
 
   list.append(newItem);
 }
@@ -129,42 +211,94 @@ function getCollectionData(form, collectionName) {
     const itemData = {};
 
     fields.forEach((field) => {
-      itemData[field.dataset.field] = field.value.trim();
+      const name = field.dataset.field;
+      itemData[name] = name === "instruction" ? field.value : field.value.trim();
     });
 
     return itemData;
   });
 }
 
-async function configureClientSelection(form) {
+function configureClientSelection(form, canCreateClient) {
   const clientSection = getClientSection(form);
-  let clients = [];
+  const { existingClientSelect, useExistingClientButton, retryButton, status } =
+    clientSection;
+  const submitButton = form.querySelector("#save-project");
+  let selectedClientId = "";
 
-  clientSection.cancelSelectionButton.addEventListener("click", () => {
-    showNewClientFields(clientSection);
-  });
+  if (canCreateClient) {
+    clientSection.cancelSelectionButton.addEventListener("click", () => {
+      selectedClientId = "";
+      showNewClientFields(clientSection);
+      updateSubmitButton();
+    });
 
-  clientSection.useExistingClientButton.addEventListener("click", () => {
+    useExistingClientButton.addEventListener("click", () => {
+      showExistingClientSelect(clientSection);
+      updateSubmitButton();
+    });
+  } else {
+    useExistingClientButton.hidden = true;
+    clientSection.cancelSelectionButton.hidden = true;
     showExistingClientSelect(clientSection);
-  });
+    existingClientSelect.addEventListener("change", updateSubmitButton);
+  }
 
-  clientSection.existingClientSelect.addEventListener("change", () => {
-    const selectedClientId = Number(clientSection.existingClientSelect.value);
-    const selectedClient = clients.find(
-      (client) => client.id === selectedClientId,
-    );
+  retryButton.addEventListener("click", loadExistingClients);
+  loadExistingClients();
+  return loadExistingClients;
 
-    if (!selectedClient) return;
+  async function loadExistingClients() {
+    const requestOptions = getPageRequestOptions();
+    const { signal } = requestOptions;
+    if (signal.aborted) return;
+    if (!existingClientSelect.disabled) {
+      selectedClientId = existingClientSelect.value;
+    }
+    existingClientSelect.replaceChildren(new Option("Selecciona un cliente", ""));
+    existingClientSelect.disabled = true;
+    useExistingClientButton.disabled = true;
+    retryButton.hidden = true;
+    updateSubmitButton();
+    status.textContent = "Cargando clientes existentes…";
 
-    form.elements["client-name"].value = selectedClient.name;
-  });
+    try {
+      const clients = await loadAvailableClients(requestOptions);
+      if (signal.aborted) return;
 
-  try {
-    clients = await loadAvailableClients();
-    populateClientSelect(clientSection.existingClientSelect, clients);
-  } catch (error) {
-    console.error("No se han podido cargar los clientes existentes.", error);
-    clientSection.useExistingClientButton.disabled = true;
+      if (!canCreateClient && clients.length === 0) {
+        selectedClientId = "";
+        status.textContent = "No tienes clientes asignados para crear un proyecto.";
+        retryButton.hidden = false;
+        return;
+      }
+
+      populateClientSelect(existingClientSelect, clients);
+      const selectionAvailable = clients.some(
+        (client) => String(client.id) === selectedClientId,
+      );
+      status.textContent = "";
+      if (selectedClientId && !selectionAvailable) {
+        selectedClientId = "";
+        status.textContent =
+          "El cliente seleccionado ya no está disponible. Selecciona otro cliente.";
+      }
+
+      existingClientSelect.value = selectedClientId;
+      existingClientSelect.disabled = false;
+      useExistingClientButton.disabled = false;
+      updateSubmitButton();
+    } catch {
+      if (signal.aborted) return;
+      status.textContent = "No se han podido cargar los clientes existentes.";
+      retryButton.hidden = false;
+    }
+  }
+
+  function updateSubmitButton() {
+    submitButton.disabled =
+      (existingClientSelect.required && existingClientSelect.disabled) ||
+      (!canCreateClient && !existingClientSelect.value);
   }
 }
 
@@ -176,6 +310,8 @@ function getClientSection(form) {
     useExistingClientButton: form.querySelector("#use-existing-client"),
     existingClientContainer: form.querySelector("#existing-client-container"),
     existingClientSelect: form.querySelector("#existing-client-select"),
+    retryButton: form.querySelector("#retry-existing-clients"),
+    status: form.querySelector("#existing-client-status"),
     newClientFields,
     newClientInputs: newClientFields.querySelectorAll("input"),
   };
@@ -203,8 +339,8 @@ function showExistingClientSelect(clientSection) {
   });
 }
 
-async function loadAvailableClients() {
-  const clients = await getLightClients("clients");
+async function loadAvailableClients(requestOptions) {
+  const clients = await getLightClients("clients", requestOptions);
 
   return clients.filter((client) => client.id && client.name);
 }

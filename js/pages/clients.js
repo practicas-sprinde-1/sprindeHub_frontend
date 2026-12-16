@@ -6,16 +6,23 @@ import {
   getFavoriteClients,
 } from "../api/client.api.js";
 import { getProjectByClientId } from "../api/project.api.js";
-import { createHeader } from "../components/header.js";
+import {
+  closePageOverlays,
+  createHeader,
+  getPageRequestOptions,
+  loadSessionWithRetry,
+} from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
 import { openNewClientModal } from "../features/client-create-modal.js";
 import { createEditModalClient } from "../features/client-edit-modal.js";
 import { createConfirmModal } from "../features/confirm-modal.js";
 import { openClientBackupImportDialog } from "../features/client-backup.js";
+import { hasWriterRole } from "../utils/writer-role.js";
 
 const headerContainer = document.querySelector("#header-container");
 const tableBody = document.querySelector("#clients-table-body");
 const tableStatusMessage = document.querySelector("#clients-status");
+const retryClientsButton = document.querySelector("#retry-clients");
 const searchInput = document.querySelector("#input-clients");
 const recordsPerPageSelect = document.querySelector("#records-per-page");
 const previousPageButton = document.querySelector("#previous-page");
@@ -32,13 +39,9 @@ let selectedClient = null;
 let isLoadingClients = false;
 let isClientActionInProgress = false;
 
-const storedUser = sessionStorage.getItem("userInfo");
-const currentUser = storedUser ? JSON.parse(storedUser) : undefined;
+const currentUser = await loadSessionWithRetry();
 
-configureHeader();
-configureClientBackupImport();
-
-const clientsTable = createPaginatedTable({
+const clientsTable = currentUser && createPaginatedTable({
   tableBody,
   searchInput,
   recordsPerPageSelect,
@@ -47,27 +50,46 @@ const clientsTable = createPaginatedTable({
   pageInformation,
   loadPage: loadClientsPage,
   createRow: createClientRow,
-  errorTitle: "Error al cargar los clientes",
+  getRequestOptions: getPageRequestOptions,
   initialFilters: { view: "active" },
   onLoad: () => {
     isLoadingClients = true;
+    retryClientsButton.hidden = true;
     updateClientActionButtons();
     // Una búsqueda, un filtro o un cambio de página reemplaza las filas visibles.
     clearClientSelection();
     showTableStatus("Cargando clientes...");
   },
+  onLoadError: (error) => {
+    tableBody.replaceChildren();
+    let message = "No se han podido cargar los clientes.";
+    if (error.status === 422) {
+      message = error.message;
+    }
+    showTableStatus(message);
+    retryClientsButton.hidden = false;
+  },
   onLoadEnd: () => {
     isLoadingClients = false;
     updateClientActionButtons();
-    showTableStatus("");
+    if (retryClientsButton.hidden) showTableStatus("");
   },
 });
 
-registerEventListeners();
-await loadClients();
+if (currentUser) {
+  configureHeader();
+  configureClientBackupImport();
+  registerEventListeners();
+  await loadClients();
+}
 
 function configureHeader() {
-  const header = createHeader(currentUser.username, "./profile.html");
+  const header = createHeader(
+    currentUser,
+    "./profile.html",
+    refreshRestoredClients,
+    { checkRoleOnTabReturn: true },
+  );
   headerContainer.append(header);
 }
 
@@ -84,6 +106,7 @@ function configureClientBackupImport() {
 }
 
 function registerEventListeners() {
+  retryClientsButton.addEventListener("click", loadClients);
   archivedClientsButton.addEventListener("click", () => {
     clientsTable.setFilters({ view: "archived" });
   });
@@ -96,7 +119,15 @@ function registerEventListeners() {
     clientsTable.setFilters({ view: "favorites" });
   });
 
-  createClientButton.addEventListener("click", openCreateClientModal);
+  if (currentUser.role === "ADMIN") {
+    createClientButton.hidden = false;
+    createClientButton.addEventListener("click", openCreateClientModal);
+  }
+
+  if (!hasWriterRole(currentUser)) return;
+
+  editClientButton.hidden = false;
+  deleteClientButton.hidden = false;
   editClientButton.addEventListener("click", openEditClientModal);
   deleteClientButton.addEventListener("click", openDeleteClientConfirmation);
 }
@@ -105,42 +136,24 @@ function loadClients() {
   return clientsTable.load();
 }
 
-function loadClientsPage({ limit, offset, search, filters }) {
+function refreshRestoredClients() {
+  closePageOverlays();
+  isClientActionInProgress = false;
+  return clientsTable.reload();
+}
+
+function loadClientsPage({ limit, offset, search, filters, requestOptions }) {
   const view = filters.view;
 
   if (view === "favorites") {
-    return getFavoriteClients(limit, offset, search);
+    return getFavoriteClients(limit, offset, search, requestOptions);
   }
 
   if (view === "archived") {
-    return getArchivedClients(limit, offset, search);
+    return getArchivedClients(limit, offset, search, requestOptions);
   }
 
-  return getClients("clients", limit, offset, search);
-}
-
-async function loadAssignedClientProjects(clientId) {
-  const firstProjectsPage = await getProjectByClientId(clientId, 100);
-  if (Array.isArray(firstProjectsPage)) {
-    return firstProjectsPage;
-  }
-
-  const assignedProjects = [...firstProjectsPage.items];
-  const projectsPerPage = firstProjectsPage.limit;
-  let nextProjectOffset = projectsPerPage;
-
-  // El editor necesita todas las asignaciones para marcar sus casillas.
-  while (nextProjectOffset < firstProjectsPage.total) {
-    const nextProjectsPage = await getProjectByClientId(
-      clientId,
-      projectsPerPage,
-      nextProjectOffset,
-    );
-    assignedProjects.push(...nextProjectsPage.items);
-    nextProjectOffset += projectsPerPage;
-  }
-
-  return assignedProjects;
+  return getClients("clients", limit, offset, search, requestOptions);
 }
 
 function showTableStatus(message) {
@@ -148,9 +161,9 @@ function showTableStatus(message) {
   tableStatusMessage.hidden = !message;
 }
 
-async function createClientRow(client) {
+async function createClientRow(client, requestOptions) {
   const row = document.createElement("tr");
-  const projectsCell = await createProjectsCell(client.id);
+  const projectsCell = await createProjectsCell(client.id, requestOptions);
 
   row.addEventListener("click", () => selectClient(client, row));
   row.append(
@@ -182,11 +195,16 @@ function createTextCell(text) {
   return cell;
 }
 
-async function createProjectsCell(clientId) {
+async function createProjectsCell(clientId, requestOptions) {
   const cell = document.createElement("td");
   cell.className = "client-projects";
 
-  const projectsResponse = await getProjectByClientId(clientId);
+  const projectsResponse = await getProjectByClientId(
+    clientId,
+    undefined,
+    undefined,
+    requestOptions,
+  );
   const projects = projectsResponse.items ?? projectsResponse;
 
   projects.forEach((project) => {
@@ -238,8 +256,9 @@ function clearClientSelection() {
 }
 
 function updateClientActionButtons() {
+  const canModifyClients = hasWriterRole(currentUser);
   const shouldDisableClientActions =
-    isLoadingClients || isClientActionInProgress;
+    !canModifyClients || isLoadingClients || isClientActionInProgress;
   editClientButton.disabled = shouldDisableClientActions;
   deleteClientButton.disabled = shouldDisableClientActions;
 }
@@ -264,7 +283,10 @@ function openCreateClientModal() {
     return;
   }
 
-  openNewClientModal(loadClients);
+  const { signal } = getPageRequestOptions();
+  openNewClientModal(() => {
+    if (!signal.aborted) return loadClients();
+  });
 }
 
 async function openEditClientModal() {
@@ -278,36 +300,37 @@ async function openEditClientModal() {
   }
 
   const clientToEdit = selectedClient;
+  const { signal } = getPageRequestOptions();
   // El modal todavía no existe mientras se consultan sus datos.
   isClientActionInProgress = true;
   updateClientActionButtons();
 
   try {
-    const assignedProjects = await loadAssignedClientProjects(clientToEdit.id);
     // La copia conserva los datos de la fila si falla el guardado.
     const editableClient = { ...clientToEdit };
     // La recarga conserva la página aunque el modal devuelva el cliente guardado.
-    const editModal = await createEditModalClient(
-      editableClient,
-      loadClients,
-      assignedProjects,
-    );
+    const editModal = await createEditModalClient(editableClient, () => {
+      if (!signal.aborted) return loadClients();
+    });
 
     // Si cambió la selección durante la espera, el formulario ya no corresponde a la fila actual.
-    if (selectedClient !== clientToEdit) {
+    if (signal.aborted || selectedClient !== clientToEdit) {
       return;
     }
 
     document.body.append(editModal);
   } catch (error) {
+    if (signal.aborted) return;
     showNotification({
       type: "error",
       title: "No se ha podido abrir la edición del cliente",
       message: error.message,
     });
   } finally {
-    isClientActionInProgress = false;
-    updateClientActionButtons();
+    if (!signal.aborted) {
+      isClientActionInProgress = false;
+      updateClientActionButtons();
+    }
   }
 }
 
@@ -323,6 +346,7 @@ function openDeleteClientConfirmation() {
 
   // El ID queda ligado al cliente que aparece en el mensaje de confirmación.
   const clientIdToDelete = selectedClient.id;
+  const { signal } = getPageRequestOptions();
   const confirmModal = createConfirmModal(
     "Eliminar cliente",
     `¿Estás seguro de que deseas eliminar el cliente "${selectedClient.name}"?`,
@@ -332,10 +356,12 @@ function openDeleteClientConfirmation() {
 
       try {
         await deleteClientById(clientIdToDelete);
-        await loadClients();
+        if (!signal.aborted) await loadClients();
       } finally {
-        isClientActionInProgress = false;
-        updateClientActionButtons();
+        if (!signal.aborted) {
+          isClientActionInProgress = false;
+          updateClientActionButtons();
+        }
       }
     },
   );

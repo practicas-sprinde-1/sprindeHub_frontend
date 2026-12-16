@@ -33,3 +33,16 @@ body.dark-mode textarea {
 body.dark-mode .search input {
   background-color: transparent;
 }
+
+/* Errores de validación devueltos por la API. */
+.field-error {
+  display: block;
+  flex-basis: 100%;
+  color: var(--notification-danger);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+[aria-errormessage][aria-invalid="true"] {
+  border-color: var(--danger-text);
+}

@@ -1,14 +1,14 @@
 import { modifyProfile } from "../api/profile.api.js";
+import { showFieldErrors } from "../components/field-errors.js";
 import { showNotification } from "../components/notifications.js";
 
-export function createEditProfileModal(user, renderUser) {
+export function createEditProfileModal(user, onSaved) {
   const overlay = document.createElement("div");
   overlay.classList.add("modal-overlay");
 
   const inputs = createProfileInputs(user);
   const closeModal = () => overlay.remove();
-  const saveChanges = () =>
-    saveProfileChanges(user, renderUser, overlay, inputs);
+  const saveChanges = () => saveProfileChanges(onSaved, overlay, inputs);
 
   const modal = createModalContent(inputs, closeModal, saveChanges);
 
@@ -52,19 +52,21 @@ function createProfileInput(type, name, value) {
   return input;
 }
 
-async function saveProfileChanges(user, renderUser, overlay, inputs) {
+async function saveProfileChanges(onSaved, overlay, inputs) {
   const profileChanges = readProfileChanges(inputs);
 
   if (!hasRequiredProfileData(profileChanges)) {
     return;
   }
 
-  user.username = profileChanges.username;
-  user.email = profileChanges.email;
+  const buttons = overlay.querySelectorAll("button");
+  buttons.forEach((button) => {
+    button.disabled = true;
+  });
 
   try {
-    await modifyProfile(user);
-    await renderUser(user);
+    const savedProfile = await modifyProfile(profileChanges);
+    onSaved(savedProfile);
     overlay.remove();
     showNotification({
       type: "success",
@@ -72,11 +74,19 @@ async function saveProfileChanges(user, renderUser, overlay, inputs) {
       message: "Los datos se han guardado correctamente.",
     });
   } catch (error) {
+    if (showFieldErrors(error, inputs)) {
+      return;
+    }
+
     showNotification({
       type: "error",
       title: "No se ha podido modificar el perfil",
       message: error.message,
       duration: 7000,
+    });
+  } finally {
+    buttons.forEach((button) => {
+      button.disabled = false;
     });
   }
 }

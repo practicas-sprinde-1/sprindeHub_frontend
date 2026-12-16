@@ -35,6 +35,7 @@
   color: var(--heading);
   font-size: 28px;
   line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 .project-edit-field {
@@ -188,6 +189,40 @@
   color: var(--muted);
   font-size: 13px;
   line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.project-notes-section {
+  grid-column: 1 / -1;
+}
+
+.project-edit-modal .project-notes-section li > div {
+  flex-basis: 100%;
+}
+
+.project-notes-section li strong {
+  overflow-wrap: anywhere;
+}
+
+.project-item-save-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--notification-danger);
+  overflow-wrap: anywhere;
+}
+
+.project-item-delete-status {
+  margin: 0 20px 12px;
+  color: var(--text);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.project-item-save-error:empty,
+.project-item-delete-status:empty {
+  position: absolute;
+  margin: 0;
 }
 
 /* Las notas se editan con textarea; este bloque mantiene ese campo dentro de la fila sin desbordarla. */

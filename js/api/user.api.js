@@ -1,13 +1,15 @@
 import { sendData, modifyData, deleteData, getAdminData } from "./methods.js";
 import { API_BASE_URL } from "./config.js";
 
-export async function getUsers(entity, limit, offset, search) {
+export async function getUsers(entity, limit, offset, search, options) {
   return getAdminData(
     entity,
     limit,
     offset,
     search,
     "No se han podido cargar los usuarios",
+    {},
+    options,
   );
 }
 

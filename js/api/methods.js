@@ -1,5 +1,9 @@
+import { HttpError } from "../utils/http-error.js";
+import { getJsonData, getResponseError } from "./response-error.js";
 import { refreshAccessToken } from "./auth.api.js";
 import { API_BASE_URL } from "./config.js";
+
+export { getJsonData };
 
 const JSON_HEADERS = {
   "Content-Type": "application/json",
@@ -11,10 +15,11 @@ const ACCEPT_JSON_HEADERS = {
 
 const FORBIDDEN_ERROR_MESSAGE = "No has podido acceder a estos archivos";
 const EXPIRED_SESSION_ERROR_MESSAGE = "La sesión ha caducado";
+const DISABLED_ACCOUNT_MESSAGE = "La cuenta está desactivada.";
 const LOGIN_URL = "/pages/login.html";
 
-export async function getData(url, errorMessage) {
-  return getJson(url, errorMessage);
+export async function getData(url, errorMessage, options) {
+  return getJson(url, errorMessage, options);
 }
 
 export async function getPaginatedData(
@@ -23,13 +28,14 @@ export async function getPaginatedData(
   offset,
   search,
   errorMessage,
+  options,
 ) {
   const query = buildPaginationQuery(limit, offset, search);
-  return getJson(`${API_BASE_URL}/${entity}?${query}`, errorMessage);
+  return getJson(`${API_BASE_URL}/${entity}?${query}`, errorMessage, options);
 }
 
-export async function getLightData(entity, errorMessage) {
-  return getData(`${API_BASE_URL}/${entity}/light`, errorMessage);
+export async function getLightData(entity, errorMessage, options) {
+  return getData(`${API_BASE_URL}/${entity}/light`, errorMessage, options);
 }
 
 export async function getAdminData(
@@ -39,9 +45,11 @@ export async function getAdminData(
   search,
   errorMessage,
   filters,
+  options,
 ) {
   const query = buildPaginationQuery(limit, offset, search, filters);
-  return getJson(`${API_BASE_URL}/admin/${entity}?${query}`, errorMessage);
+  const url = `${API_BASE_URL}/admin/${entity}?${query}`;
+  return getJson(url, errorMessage, options);
 }
 
 export async function sendData(url, data, errorMessage) {
@@ -101,14 +109,15 @@ function buildPaginationQuery(limit, offset, search, filters) {
   return query;
 }
 
-async function getJson(url, errorMessage) {
+async function getJson(url, errorMessage, options) {
   const response = await requestWithToken(url, {
+    ...options,
     method: "GET",
     headers: ACCEPT_JSON_HEADERS,
   });
 
   if (response.status === 403) {
-    throw new Error(FORBIDDEN_ERROR_MESSAGE);
+    throw new HttpError(FORBIDDEN_ERROR_MESSAGE, 403);
   }
 
   await checkResponse(response, errorMessage);
@@ -133,21 +142,37 @@ async function checkResponse(response, errorMessage) {
 }
 
 export async function requestWithToken(url, options) {
+  const { signal } = options;
+  signal?.throwIfAborted();
   let response = await makeRequest(url, options);
-
-  if (response.status !== 401) {
-    return response;
-  }
-
-  try {
-    await refreshAccessToken();
-    response = await makeRequest(url, options);
-  } catch {
-    expireSession();
-  }
+  signal?.throwIfAborted();
 
   if (response.status === 401) {
-    expireSession();
+    if (!sessionStorage.getItem("refreshToken")) expireSession();
+    try {
+      await refreshAccessToken(signal);
+      response = await makeRequest(url, options);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error.status === 403 && error.detail === "Este usuario está desactivado.") {
+        expireSession(DISABLED_ACCOUNT_MESSAGE);
+      }
+      if (!signal || (error.status >= 400 && error.status < 500)) expireSession();
+      throw error;
+    }
+
+    signal?.throwIfAborted();
+    if (response.status === 401) {
+      expireSession();
+    }
+  }
+
+  if (response.status === 403) {
+    const data = await getJsonData(response.clone());
+    signal?.throwIfAborted();
+    if (data?.detail === DISABLED_ACCOUNT_MESSAGE) {
+      expireSession(DISABLED_ACCOUNT_MESSAGE);
+    }
   }
 
   return response;
@@ -164,65 +189,25 @@ async function makeRequest(url, options) {
   });
 }
 
-export function expireSession() {
+export function requireCachedUser() {
+  const cachedUser = JSON.parse(sessionStorage.getItem("userInfo") || "null");
+  if (!cachedUser) {
+    window.location.replace(LOGIN_URL);
+  }
+  return cachedUser;
+}
+
+export function logout() {
   sessionStorage.removeItem("accessToken");
   sessionStorage.removeItem("refreshToken");
+  sessionStorage.removeItem("userInfo");
   window.location.replace(LOGIN_URL);
-  throw new Error(EXPIRED_SESSION_ERROR_MESSAGE);
 }
 
-async function getResponseError(response, defaultMessage) {
-  const data = await getJsonData(response);
-
-  const message = getErrorMessage(data?.detail, defaultMessage);
-
-  const responseError = new Error(message);
-  responseError.code = data?.code;
-  responseError.status = response.status;
-  return responseError;
-}
-
-export async function getJsonData(response) {
-  try {
-    return await response.json();
-  } catch {
-    return null;
+function expireSession(loginMessage) {
+  if (loginMessage) {
+    sessionStorage.setItem("loginMessage", loginMessage);
   }
-}
-
-function getErrorMessage(detail, defaultMessage) {
-  if (!detail) {
-    return defaultMessage;
-  }
-
-  if (typeof detail === "string") {
-    return detail;
-  }
-
-  if (detail.message) {
-    return detail.message;
-  }
-
-  if (detail.msg) {
-    return detail.msg;
-  }
-
-  if (Array.isArray(detail)) {
-    return translateErrorMessage(detail[0]?.msg) || defaultMessage;
-  }
-
-  return JSON.stringify(detail);
-}
-
-function translateErrorMessage(msg) {
-  const translations = {
-    "String should match pattern '^https?://'": "Debe empezar por http://",
-    "String should have at least 1 character": "El campo no debe estar vacío",
-    "value is not a valid email address: An email address must have an @-sign.":
-      "Introduce un e-mail válido",
-    "String should have at least 10 characters":
-      "La contraseña debe tener al menos 10 caracteres",
-  };
-
-  return translations[msg] || "Ha ocurrido un error inesperado";
+  logout();
+  throw new HttpError(loginMessage ?? EXPIRED_SESSION_ERROR_MESSAGE, 401);
 }

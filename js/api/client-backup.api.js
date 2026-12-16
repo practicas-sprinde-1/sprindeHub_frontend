@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "./config.js";
-import { getJsonData, requestWithToken } from "./methods.js";
+import { getResponseError } from "./response-error.js";
+import { requestWithToken } from "./methods.js";
 
 export async function getClientBackup(clientId, format) {
   const query = new URLSearchParams({ format });
@@ -61,16 +62,5 @@ async function requestBackup(path, options, defaultMessage) {
     return response;
   }
 
-  const errorData = await getJsonData(response);
-  const detail = errorData?.detail;
-  let message = detail?.message;
-  if (typeof detail === "string") {
-    message = detail;
-  }
-
-  const responseError = new Error(message || defaultMessage);
-  responseError.code = detail?.code;
-  responseError.location = detail?.location;
-  responseError.projects = detail?.projects;
-  throw responseError;
+  throw await getResponseError(response, defaultMessage);
 }

@@ -1,5 +1,11 @@
 let inputId = 0;
 
+const REQUIRED_FIELD_MESSAGES = {
+  tag_type: "El tipo de dispositivo es obligatorio.",
+  brand: "La marca es obligatoria.",
+  model: "El modelo es obligatorio.",
+};
+
 export function createTagEditorFields(
   tag = {},
   fieldClassName = "tag-form-field",
@@ -28,11 +34,37 @@ function createTagForm(tag) {
   mac.maxLength = 255;
   ip.maxLength = 255;
 
-  tagType.required = true;
-  brand.required = true;
-  model.required = true;
+  for (const input of [tagType, brand, model]) {
+    input.required = true;
+    input.addEventListener("input", () => validateRequiredField(input));
+    input.addEventListener("invalid", () => validateRequiredField(input));
+  }
 
   return { tag_type: tagType, brand, model, mac, ip };
+}
+
+function validateRequiredField(input) {
+  const value = input.value.trim();
+
+  if (value === "") {
+    input.setCustomValidity(REQUIRED_FIELD_MESSAGES[input.name]);
+    return;
+  }
+
+  input.setCustomValidity("");
+}
+
+export function validateTagFields(inputs) {
+  for (const input of Object.values(inputs)) {
+    if (!input.required) continue;
+
+    validateRequiredField(input);
+    if (!input.reportValidity()) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 export function getTagChanges(inputs) {

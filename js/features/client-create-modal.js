@@ -1,4 +1,5 @@
 import { setClient } from "../api/client.api.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 import { showNotification } from "../components/notifications.js";
 
 export function openNewClientModal(onSaveSuccess) {
@@ -41,9 +42,9 @@ function createClientForm(closeModal, onSaveSuccess) {
   form.classList.add("client-create-form");
   form.noValidate = true;
 
-  const nameInput = createRequiredInput("text", "name");
-  const cifInput = createRequiredInput("text", "cif");
-  const phoneInput = createRequiredInput("tel", "phone");
+  const nameInput = createInput("text", "name", true);
+  const cifInput = createInput("text", "cif", false);
+  const phoneInput = createInput("tel", "phone", true);
 
   const saveButton = document.createElement("button");
   saveButton.type = "submit";
@@ -62,7 +63,7 @@ function createClientForm(closeModal, onSaveSuccess) {
 
   form.append(
     createField("Nombre del cliente", nameInput),
-    createField("CIF", cifInput),
+    createField("CIF (opcional)", cifInput),
     createField("Teléfono", phoneInput),
     actions,
   );
@@ -80,12 +81,12 @@ function createClientForm(closeModal, onSaveSuccess) {
   return form;
 }
 
-function createRequiredInput(type, name) {
+function createInput(type, name, required) {
   const input = document.createElement("input");
   input.type = type;
   input.name = name;
   input.id = `new-client-${name}`;
-  input.required = true;
+  input.required = required;
 
   return input;
 }
@@ -130,34 +131,51 @@ async function submitNewClient({
 
   const newClient = {
     name: inputs.nameInput.value.trim(),
-    cif: inputs.cifInput.value.trim(),
+    cif: inputs.cifInput.value.trim() || null,
     phone: inputs.phoneInput.value.trim(),
     is_active: true,
   };
 
+  saveButton.disabled = true;
   try {
-    saveButton.disabled = true;
     await setClient(newClient);
-    await onSaveSuccess();
-    closeModal();
-    showNotification({
-      type: "success",
-      title: "Cliente creado",
-      message: `Se ha creado el cliente ${newClient.name}.`,
-    });
   } catch (error) {
+    saveButton.disabled = false;
+    const fields = getInputsByName(form.elements);
+    if (showFieldErrors(error, fields)) {
+      return;
+    }
+
     showNotification({
       type: "error",
       title: "No se pudo guardar el cliente",
       message: error.message || "Ha ocurrido un error inesperado.",
       duration: 7000,
     });
+    return;
+  }
+
+  closeModal();
+  showNotification({
+    type: "success",
+    title: "Cliente creado",
+    message: `Se ha creado el cliente ${newClient.name}.`,
+  });
+
+  try {
+    await onSaveSuccess?.();
+  } catch {
+    showNotification({
+      type: "info",
+      title: "Listado pendiente de actualizar",
+      message: "Recarga la página para ver el cliente que acabas de crear.",
+    });
   }
 }
 
 function validateRequiredFields(inputs) {
   for (const input of Object.values(inputs)) {
-    if (input.value.trim() === "") {
+    if (input.required && input.value.trim() === "") {
       showNotification({
         type: "warning",
         title: "Campos obligatorios",

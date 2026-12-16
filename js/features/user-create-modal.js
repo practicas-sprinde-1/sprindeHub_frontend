@@ -1,5 +1,8 @@
 import { setUser } from "../api/user.api.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 import { showNotification } from "../components/notifications.js";
+
+const USERNAME_MAX_LENGTH = 64;
 
 export function createNewUserModal(refreshUsers) {
   const overlay = document.createElement("div");
@@ -46,6 +49,7 @@ function createUserForm() {
     type: "text",
     name: "username",
   });
+  usernameInput.addEventListener("input", () => usernameInput.setCustomValidity(""));
   const passwordInput = createRequiredInput({
     type: "password",
     name: "password",
@@ -95,6 +99,15 @@ async function submitNewUser({
 }) {
   const newUser = readNewUserForm(formInputs);
 
+  if ([...newUser.username].length > USERNAME_MAX_LENGTH) {
+    const { usernameInput } = formInputs;
+    usernameInput.setCustomValidity(
+      `El nombre de usuario admite hasta ${USERNAME_MAX_LENGTH} caracteres.`,
+    );
+    usernameInput.reportValidity();
+    return;
+  }
+
   if (!validateNewUser(newUser, formInputs.passwordInput)) {
     return;
   }
@@ -110,6 +123,12 @@ async function submitNewUser({
       message: `Se ha creado el usuario ${newUser.username}.`,
     });
   } catch (error) {
+    const controls = Object.values(formInputs);
+    const fields = getInputsByName(controls);
+    if (showFieldErrors(error, fields)) {
+      return;
+    }
+
     showNotification({
       type: "error",
       title: "No se pudo crear el usuario",
@@ -163,10 +182,12 @@ function createRoleSelect() {
   roleSelect.name = "role";
   roleSelect.id = "new-user-role";
 
-  const adminOption = createSelectOption("ADMIN");
+  const guestOption = createSelectOption("GUEST");
   const userOption = createSelectOption("USER");
+  const adminOption = createSelectOption("ADMIN");
 
-  roleSelect.append(adminOption, userOption);
+  roleSelect.append(guestOption, userOption, adminOption);
+  roleSelect.value = guestOption.value;
   return roleSelect;
 }
 

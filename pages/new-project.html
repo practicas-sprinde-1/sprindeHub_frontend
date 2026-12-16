@@ -26,7 +26,7 @@
         <p id="new-project-description">Crea tu nuevo proyecto</p>
       </header>
 
-      <form id="project-form">
+      <form id="project-form" hidden>
         <fieldset>
           <legend>Datos del proyecto</legend>
           <label>
@@ -34,14 +34,18 @@
             <input name="project-name" required />
           </label>
           <label>
-            Descripción
-            <input name="description" required />
+            Descripción (opcional)
+            <input name="description" />
           </label>
         </fieldset>
         <fieldset>
           <legend>Datos del cliente</legend>
-          <button type="button" id="use-existing-client">
+          <button type="button" id="use-existing-client" disabled>
             Usar cliente existente
+          </button>
+          <p id="existing-client-status" role="status"></p>
+          <button type="button" id="retry-existing-clients" hidden>
+            Reintentar
           </button>
 
           <div id="existing-client-container" hidden>
@@ -59,8 +63,8 @@
               <input name="client-name" required />
             </label>
             <label>
-              CIF
-              <input name="cif" required />
+              CIF (opcional)
+              <input name="cif" />
             </label>
             <label>
               Teléfono
@@ -159,6 +163,7 @@
               placeholder="https://erp.acme.es"
               required
             />
+            <span class="project-url-error" role="alert"></span>
           </label>
 
           <button type="button" data-action="remove-item">
@@ -189,6 +194,7 @@
               placeholder="https://github.com/organizacion/repositorio"
               required
             />
+            <span class="project-url-error" role="alert"></span>
           </label>
 
           <button type="button" data-action="remove-item">
@@ -227,6 +233,7 @@
               placeholder="https://erp.acme.es"
               required
             />
+            <span class="project-url-error" role="alert"></span>
           </label>
 
           <button type="button" data-action="remove-item">
@@ -250,13 +257,12 @@
 
           <label>
             Instrucción
-            <input
+            <textarea
               name="command-instruction"
               data-field="instruction"
-              type="text"
               placeholder="Ej.: npm run dev"
               required
-            />
+            ></textarea>
           </label>
 
           <button type="button" data-action="remove-item">
@@ -287,6 +293,7 @@
               placeholder="https://docs.example.com/guia"
               required
             />
+            <span class="project-url-error" role="alert"></span>
           </label>
 
           <button type="button" data-action="remove-item">

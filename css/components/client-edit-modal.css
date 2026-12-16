@@ -362,3 +362,11 @@
   opacity: 0.6;
   cursor: wait;
 }
+
+.client-list-pagination:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 16px;
+}

@@ -1,14 +1,26 @@
 import { setClient } from "../api/client.api.js";
+import { requireCachedUser } from "../api/methods.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 import { createHeader } from "../components/header.js";
 import { showNotification } from "../components/notifications.js";
 
 startPage();
 
 function startPage() {
-  renderHeader();
+  const cachedUser = requireCachedUser();
+  if (!cachedUser) return;
+
+  renderHeader(cachedUser);
+
+  if (cachedUser.role !== "ADMIN") {
+    document.querySelector("#new-client-description").textContent =
+      "Se requieren permisos de administrador para crear un cliente.";
+    return;
+  }
 
   const clientForm = document.querySelector("#client-form");
   configureClientForm(clientForm);
+  clientForm.hidden = false;
 }
 
 export function configureClientForm(form) {
@@ -16,19 +28,10 @@ export function configureClientForm(form) {
   form.addEventListener("submit", (event) => handleFormSubmit(event, form));
 }
 
-function renderHeader() {
-  const cachedUser = getCachedUser();
-  const header = createHeader(cachedUser.username, "./profile.html");
+function renderHeader(cachedUser) {
+  const header = createHeader(cachedUser, "./profile.html");
 
   document.querySelector("#header-container").append(header);
-}
-
-function getCachedUser() {
-  const serializedUser = sessionStorage.getItem("userInfo");
-
-  if (!serializedUser) return undefined;
-
-  return JSON.parse(serializedUser);
 }
 
 async function handleFormSubmit(event, form) {
@@ -49,6 +52,11 @@ async function handleFormSubmit(event, form) {
     await setClient(clientData);
     window.location.href = "./clients.html";
   } catch (error) {
+    const fields = getInputsByName(form.elements);
+    if (showFieldErrors(error, fields)) {
+      return;
+    }
+
     notifyClientSaveError(error);
   }
 }
@@ -74,7 +82,7 @@ function validateRequiredFields(form) {
 function buildClientData(form) {
   return {
     name: form.elements.name.value.trim(),
-    cif: form.elements.cif.value.trim(),
+    cif: form.elements.cif.value.trim() || null,
     phone: form.elements.phone.value.trim(),
     is_active: true,
   };

@@ -1,3 +1,4 @@
+import { getResponseError } from "./response-error.js";
 import { API_BASE_URL } from "./config.js";
 
 export async function login(credentials) {
@@ -26,7 +27,7 @@ async function sendCredentials(url, credentials, errorMessage) {
   return response.json();
 }
 
-export async function refreshAccessToken() {
+export async function refreshAccessToken(signal) {
   const refreshToken = sessionStorage.getItem("refreshToken");
 
   if (!refreshToken) {
@@ -40,6 +41,7 @@ export async function refreshAccessToken() {
   const response = await sendRequest(
     `${API_BASE_URL}/auth/refresh`,
     refreshTokenData,
+    signal,
   );
 
   if (!response.ok) {
@@ -47,54 +49,25 @@ export async function refreshAccessToken() {
   }
 
   const tokenData = await response.json();
+  signal?.throwIfAborted();
 
   sessionStorage.setItem("accessToken", tokenData.access_token);
 
   return tokenData.access_token;
 }
 
-async function sendRequest(url, data) {
+async function sendRequest(url, data, signal) {
   try {
     return await fetch(url, {
       method: "POST",
+      signal,
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(data),
     });
   } catch {
+    signal?.throwIfAborted();
     throw new Error("No se ha podido conectar con el servidor.");
-  }
-}
-
-async function getResponseError(response, defaultMessage) {
-  const data = await getJsonData(response);
-
-  let message = defaultMessage;
-
-  if (data && data.detail) {
-    message = JSON.stringify(data.detail);
-
-    if (data.detail.message) {
-      message = data.detail.message;
-    }
-  }
-
-  const responseError = new Error(message);
-  responseError.statusCode = null;
-
-  if (data) {
-    responseError.statusCode = data.status_code;
-  }
-
-  responseError.status = response.status;
-  return responseError;
-}
-
-async function getJsonData(response) {
-  try {
-    return await response.json();
-  } catch {
-    return null;
   }
 }

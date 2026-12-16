@@ -14,6 +14,7 @@ import { deleteLink, modifyLink, setLink } from "../api/link.api.js";
 import { deleteNote, modifyNote, setNote } from "../api/note.api.js";
 import {
   archiveProject,
+  getProjectById,
   modifyProject,
   restoreProject,
 } from "../api/project.api.js";
@@ -27,7 +28,9 @@ import {
   modifyService,
   setService,
 } from "../api/service.api.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 import { showNotification } from "../components/notifications.js";
+import { configureUrlInput, validateUrlInput } from "../utils/project-url.js";
 
 const SAVE_ERROR_DURATION = 7000;
 
@@ -56,23 +59,8 @@ export async function createEditModalProject(project, onSaveSuccess) {
 
   const closeModal = async () => {
     overlay.remove();
-
-    const hasSavedChanges =
-      projectForm.hasSavedChanges ||
-      projectSections.some((section) => section.hasSavedChanges);
-    if (!hasSavedChanges) {
-      return;
-    }
-
-    try {
-      await onSaveSuccess(project);
-    } catch (error) {
-      showNotification({
-        type: "error",
-        title: "No se ha podido actualizar el proyecto",
-        message: error.message,
-        duration: SAVE_ERROR_DURATION,
-      });
+    if (projectSections.some((section) => section.hasSavedChanges)) {
+      await refreshProjectView(project, onSaveSuccess);
     }
   };
 
@@ -82,13 +70,21 @@ export async function createEditModalProject(project, onSaveSuccess) {
   const closeButton = createButton("×", "modal-close-button");
   closeButton.addEventListener("click", closeModal);
 
-  const saveButton = createButton("Guardar", "modal-save-button");
-  saveButton.addEventListener("click", async () => {
-    await saveProject(project, projectForm, clients, onSaveSuccess, overlay);
-  });
-
   const cancelButton = createButton("Cancelar", "modal-cancel-button");
   cancelButton.addEventListener("click", closeModal);
+
+  const saveButton = createButton("Guardar", "modal-save-button");
+  const buttons = [saveButton, closeButton, cancelButton];
+  saveButton.addEventListener("click", async () => {
+    if (saveButton.disabled) return;
+
+    for (const button of buttons) button.disabled = true;
+    try {
+      await saveProject(project, projectForm, clients, onSaveSuccess, overlay);
+    } finally {
+      for (const button of buttons) button.disabled = false;
+    }
+  });
 
   const modalActions = createElement("div", "modal-actions");
   modalActions.append(saveButton, cancelButton);
@@ -108,78 +104,91 @@ export async function createEditModalProject(project, onSaveSuccess) {
   return overlay;
 }
 
-async function saveProject(
-  project,
-  projectForm,
-  clients,
-  onSaveSuccess,
-  overlay,
-) {
+async function saveProject(project, form, clients, onSaveSuccess, overlay) {
+  const name = form.name.value.trim();
+  if (!name) {
+    form.name.setCustomValidity("El campo no debe estar vacío");
+    form.name.reportValidity();
+    return;
+  }
+
+  const isActive = form.status.value === "true";
+  const previousClientId = project.client_id;
+  const clientId = form.client.value ? Number(form.client.value) : null;
+  const changes = { name, description: form.description.value.trim() };
+  // El cliente archivado puede conservarse si no cambia la asignación.
+  if (clientId !== previousClientId) changes.client_id = clientId;
+
+  let dataSaved = false;
   try {
-    await updateProjectChanges(project, projectForm, clients);
-    await onSaveSuccess(project);
+    Object.assign(project, await modifyProject(changes, project.id));
+    dataSaved = true;
+    if (project.client_id !== previousClientId) {
+      project.client =
+        clients.find((client) => client.id === project.client_id) ?? null;
+    }
+
+    if (project.is_active !== isActive) {
+      const saved = isActive
+        ? await restoreProject(project.id)
+        : await archiveProject(project.id);
+      project.is_active = saved.is_active;
+    }
+  } catch (error) {
+    if (!dataSaved) {
+      const controls = Object.values(form);
+      const fields = getInputsByName(controls);
+      if (showFieldErrors(error, fields)) {
+        return;
+      }
+
+      showNotification({
+        type: "error",
+        title: "No se ha podido modificar el proyecto",
+        message: error.message,
+        duration: SAVE_ERROR_DURATION,
+      });
+      return;
+    }
+
     overlay.remove();
     showNotification({
-      type: "success",
-      title: "Proyecto modificado",
-      message: "Los cambios se han guardado correctamente.",
+      type: "warning",
+      title: "Proyecto guardado parcialmente",
+      message: `Los datos se guardaron, pero no se pudo confirmar el cambio de estado. ${error.message}`,
+      duration: SAVE_ERROR_DURATION,
     });
-  } catch (error) {
+    await refreshProjectView(project, onSaveSuccess, true);
+    return;
+  }
+
+  overlay.remove();
+  showNotification({
+    type: "success",
+    title: "Proyecto modificado",
+    message: "Los cambios se han guardado correctamente.",
+  });
+  await refreshProjectView(project, onSaveSuccess);
+}
+
+async function refreshProjectView(project, onSaveSuccess, reload = false) {
+  try {
+    if (reload) Object.assign(project, await getProjectById(project.id));
+    await onSaveSuccess(project);
+  } catch {
     showNotification({
       type: "error",
-      title: "No se ha podido modificar el proyecto",
-      message: error.message,
+      title: "No se ha podido actualizar la vista del proyecto",
+      message: "Recarga la página para consultar el estado guardado.",
       duration: SAVE_ERROR_DURATION,
     });
   }
 }
 
-async function updateProjectChanges(project, projectForm, clients) {
-  const selectedClientValue = projectForm.client.value;
-  const selectedClientId =
-    selectedClientValue === "" ? null : Number(selectedClientValue);
-  const hasClientChanged = selectedClientId !== project.client_id;
-  const projectChanges = {
-    name: projectForm.name.value.trim(),
-    description: projectForm.description.value.trim(),
-  };
-
-  // La API solo admite clientes activos al cambiar la asignación.
-  if (hasClientChanged) {
-    projectChanges.client_id = selectedClientId;
-  }
-
-  await updateProjectStatus(project, projectForm);
-  await modifyProject(projectChanges, project.id);
-  Object.assign(project, projectChanges);
-  projectForm.hasSavedChanges = true;
-
-  if (!hasClientChanged) {
-    return;
-  }
-
-  project.client = clients.find((client) => client.id === selectedClientId) ?? null;
-}
-
-async function updateProjectStatus(project, projectForm) {
-  const isActive = projectForm.status.value === "true";
-  if (project.is_active === isActive) {
-    return;
-  }
-
-  if (isActive) {
-    await restoreProject(project.id);
-  } else {
-    await archiveProject(project.id);
-  }
-
-  project.is_active = isActive;
-  // El estado se guarda antes de enviar los demás campos del formulario.
-  projectForm.hasSavedChanges = true;
-}
-
 function createProjectForm(project, clients) {
   const name = createInput("text", project.name, "name");
+  name.required = true;
+  name.addEventListener("input", () => name.setCustomValidity(""));
   const description = createInput(
     "text",
     project.description,
@@ -214,7 +223,7 @@ function createProjectForm(project, clients) {
     "is_active",
   );
 
-  return { name, description, client, status, hasSavedChanges: false };
+  return { name, description, client, status };
 }
 
 function createProjectField(labelText, inputElement) {
@@ -246,7 +255,7 @@ function buildProjectSections(project) {
     createTypedUrlSection({
       title: "Entornos",
       addLabel: "Añadir entorno",
-      itemName: "entorno",
+      notFoundMessage: "Entorno no encontrado",
       list: project.environments,
       projectId: project.id,
       typeOptions: ENVIRONMENT_TYPES,
@@ -257,7 +266,7 @@ function buildProjectSections(project) {
     createTypedUrlSection({
       title: "Repositorios",
       addLabel: "Añadir repositorio",
-      itemName: "repositorio",
+      notFoundMessage: "Repositorio no encontrado",
       list: project.repositories,
       projectId: project.id,
       typeOptions: REPOSITORY_TYPES,
@@ -277,7 +286,7 @@ function createTypedUrlSection(sectionOptions) {
   const {
     title,
     addLabel,
-    itemName,
+    notFoundMessage,
     list,
     projectId,
     typeOptions,
@@ -289,7 +298,7 @@ function createTypedUrlSection(sectionOptions) {
   return createEditableListSection({
     title,
     addLabel,
-    itemName,
+    notFoundMessage,
     list,
     createEmptyItem: () => ({ type: "", url: "", project_id: projectId }),
     createItem,
@@ -298,7 +307,7 @@ function createTypedUrlSection(sectionOptions) {
     createEditorSections: (item) => {
       const type = createSelect(typeOptions, item.type || typeOptions[0][0]);
       type.name = "type";
-      const url = createInput("url", item.url, "", "Introduce una url válida");
+      const url = createInput("url", item.url, "url", "Introduce una url válida");
       return {
         inputElements: [type, url],
         getChanges: () => ({
@@ -316,35 +325,58 @@ function createServiceSection(services, projectId) {
   return createEditableListSection({
     title: "Servicios",
     addLabel: "Añadir servicio",
-    itemName: "servicio",
+    notFoundMessage: "Servicio no encontrado",
     list: services,
     createEmptyItem: () => ({ project_id: projectId, name: "" }),
     createItem: setService,
     updateItem: modifyService,
     deleteItem: deleteService,
-    createEditorSections: (service) => {
-      const name = createInput("text", service.name, "", "Nombre del servicio");
+    createEditorSections: (service, saveError) => {
+      const nameInput = createInput(
+        "text",
+        service.name,
+        "name",
+        "Nombre del servicio",
+      );
+      nameInput.required = true;
+      nameInput.addEventListener("input", () => {
+        nameInput.removeAttribute("aria-invalid");
+        saveError.textContent = "";
+      });
+
       return {
-        inputElements: [name],
-        getChanges: () => ({ name: name.value.trim() }),
+        inputElements: [nameInput],
+        getChanges: () => ({ name: nameInput.value.trim() }),
+        validateChanges: (changes) =>
+          validateServiceName(changes.name, nameInput, saveError),
       };
     },
     createReadContent: (service) => createTextElement("span", service.name),
   });
 }
 
+function validateServiceName(name, nameInput, saveError) {
+  if (name !== "") return true;
+
+  saveError.textContent =
+    "El nombre del servicio es obligatorio y no puede contener únicamente espacios.";
+  nameInput.setAttribute("aria-invalid", "true");
+  nameInput.focus();
+  return false;
+}
+
 function createDomainSection(domains, projectId) {
   return createEditableListSection({
     title: "Dominios",
     addLabel: "Añadir dominio",
-    itemName: "dominio",
+    notFoundMessage: "Dominio no encontrado",
     list: domains,
     createEmptyItem: () => ({ project_id: projectId, url: "" }),
     createItem: setDomain,
     updateItem: modifyDomain,
     deleteItem: deleteDomain,
     createEditorSections: (domain) => {
-      const url = createInput("url", domain.url, "", "URL del dominio");
+      const url = createInput("url", domain.url, "url", "URL del dominio");
       return {
         inputElements: [url],
         getChanges: () => ({ url: url.value.trim() }),
@@ -358,7 +390,7 @@ function createCommandSection(commands, projectId) {
   return createEditableListSection({
     title: "Comandos",
     addLabel: "Añadir comando",
-    itemName: "comando",
+    notFoundMessage: "Comando no encontrado",
     list: commands,
     createEmptyItem: () => ({
       project_id: projectId,
@@ -366,22 +398,36 @@ function createCommandSection(commands, projectId) {
       instruction: "",
     }),
     createItem: setCommand,
-    updateItem: modifyCommand,
+    updateItem: (_command, id, changes) => {
+      if (changes.name !== undefined || changes.instruction !== undefined) {
+        return modifyCommand(changes, id);
+      }
+    },
     deleteItem: deleteCommand,
     createEditorSections: (command) => {
-      const name = createInput("text", command.name, "", "Nombre del comando");
-      const instruction = createInput(
-        "text",
-        command.instruction,
-        "",
-        "Instrucción",
-      );
+      const name = createInput("text", command.name, "name", "Nombre del comando");
+      const instruction = document.createElement("textarea");
+      instruction.name = "instruction";
+      instruction.value = command.instruction;
+      instruction.placeholder = "Instrucción";
+      instruction.rows = 4;
+      const initialInstruction = instruction.value;
+
       return {
         inputElements: [name, instruction],
-        getChanges: () => ({
-          name: name.value.trim(),
-          instruction: instruction.value.trim(),
-        }),
+        getChanges: () => {
+          const changes = {};
+          const newName = name.value.trim();
+          const newInstruction = instruction.value;
+
+          if (newName !== command.name) {
+            changes.name = newName;
+          }
+          if (newInstruction !== initialInstruction) {
+            changes.instruction = newInstruction.trim() ? newInstruction : "";
+          }
+          return changes;
+        },
       };
     },
     createReadContent: (command) =>
@@ -396,15 +442,15 @@ function createLinkSection(links, projectId) {
   return createEditableListSection({
     title: "Documentación",
     addLabel: "Añadir documentación",
-    itemName: "documentación",
+    notFoundMessage: "Link no encontrado",
     list: links,
     createEmptyItem: () => ({ project_id: projectId, title: "", url: "" }),
     createItem: setLink,
     updateItem: modifyLink,
     deleteItem: deleteLink,
     createEditorSections: (link) => {
-      const title = createInput("text", link.title, "", "Título");
-      const url = createInput("url", link.url, "", "URL de documentación");
+      const title = createInput("text", link.title, "title", "Título");
+      const url = createInput("url", link.url, "url", "URL de documentación");
       return {
         inputElements: [title, url],
         getChanges: () => ({
@@ -422,10 +468,10 @@ function createLinkSection(links, projectId) {
 }
 
 function createNoteSection(notes, projectId) {
-  return createEditableListSection({
+  const section = createEditableListSection({
     title: "Notas",
     addLabel: "Añadir nota",
-    itemName: "nota",
+    notFoundMessage: "Nota no encontrado",
     list: notes,
     createEmptyItem: () => ({
       project_id: projectId,
@@ -439,10 +485,11 @@ function createNoteSection(notes, projectId) {
       const description = createInput(
         "text",
         note.description,
-        "",
+        "description",
         "Título de la nota",
       );
       const content = document.createElement("textarea");
+      content.name = "content";
       content.value = note.content;
       content.placeholder = "Contenido de la nota";
       content.rows = 4;
@@ -460,13 +507,18 @@ function createNoteSection(notes, projectId) {
         createTextElement("p", note.content),
       ]),
   });
+  section.element.classList.add("project-notes-section");
+  return section;
 }
 
 function createEditableListSection(sectionOptions) {
   const element = document.createElement("section");
+  const deleteStatus = createElement("p", "project-item-delete-status");
+  deleteStatus.setAttribute("role", "status");
   const editableSection = {
     ...sectionOptions,
     element,
+    deleteStatus,
     hasSavedChanges: false,
   };
   const title = createTextElement("h3", sectionOptions.title);
@@ -490,15 +542,22 @@ function createEditableListSection(sectionOptions) {
     list.append(listItem);
   });
 
-  element.append(title, list, addButton);
+  element.append(title, list, deleteStatus, addButton);
   return editableSection;
 }
 
 function renderItemEditor(listItem, item, editableSection, isNew = false) {
-  const { inputElements, getChanges } =
-    editableSection.createEditorSections(item);
+  const saveError = createElement("p", "project-item-save-error");
+  saveError.setAttribute("role", "alert");
+  const { inputElements, getChanges, validateChanges } =
+    editableSection.createEditorSections(item, saveError);
+  const urlInput = inputElements.find((input) => input.type === "url");
   const saveButton = createButton("Guardar", "modal-save-button");
   const cancelButton = createButton("Cancelar");
+
+  if (urlInput) {
+    configureUrlInput(urlInput, saveError);
+  }
 
   cancelButton.addEventListener("click", () => {
     if (isNew) {
@@ -509,20 +568,44 @@ function renderItemEditor(listItem, item, editableSection, isNew = false) {
   });
 
   saveButton.addEventListener("click", async () => {
-    await saveListItem(async () => {
-      const updatedItem = { ...item, ...getChanges() };
+    if (saveButton.disabled) return;
+
+    saveError.textContent = "";
+    if (urlInput && !validateUrlInput(urlInput, saveError)) {
+      return;
+    }
+
+    try {
+      const changes = getChanges();
+      if (validateChanges && !validateChanges(changes)) {
+        return;
+      }
+
+      saveButton.disabled = true;
+      cancelButton.disabled = true;
       const savedItem = await updateListItem(
         item,
-        updatedItem,
+        changes,
         editableSection,
         isNew,
       );
       editableSection.hasSavedChanges = true;
       renderItemReadView(listItem, savedItem, editableSection);
-    }, editableSection.itemName);
+    } catch (error) {
+      const fields = getInputsByName(inputElements);
+      if (showFieldErrors(error, fields)) {
+        return;
+      }
+
+      saveError.textContent =
+        error.message || "No se ha podido guardar el recurso.";
+    } finally {
+      saveButton.disabled = false;
+      cancelButton.disabled = false;
+    }
   });
 
-  listItem.replaceChildren(...inputElements, saveButton, cancelButton);
+  listItem.replaceChildren(...inputElements, saveError, saveButton, cancelButton);
 }
 
 function renderItemReadView(listItem, item, editableSection) {
@@ -531,7 +614,12 @@ function renderItemReadView(listItem, item, editableSection) {
     renderItemEditor(listItem, item, editableSection);
   });
 
-  const deleteButton = createDeleteButton(listItem, item, editableSection);
+  const deleteButton = createDeleteButton(
+    listItem,
+    item,
+    editableSection,
+    editButton,
+  );
   listItem.replaceChildren(
     editableSection.createReadContent(item),
     editButton,
@@ -539,35 +627,45 @@ function renderItemReadView(listItem, item, editableSection) {
   );
 }
 
-async function updateListItem(item, updatedItem, editableSection, isNew) {
+async function updateListItem(item, changes, editableSection, isNew) {
+  const updatedItem = { ...item, ...changes };
   if (isNew) {
     const createdItem = await editableSection.createItem(updatedItem);
     editableSection.list.push(createdItem);
     return createdItem;
   }
 
-  await editableSection.updateItem(updatedItem, updatedItem.id);
+  await editableSection.updateItem(updatedItem, item.id, changes);
   Object.assign(item, updatedItem);
   return item;
 }
 
-async function saveListItem(saveItem, itemName) {
-  try {
-    await saveItem();
-  } catch (error) {
-    showNotification({
-      type: "error",
-      title: `No se ha podido guardar el ${itemName}`,
-      message: error.message,
-      duration: SAVE_ERROR_DURATION,
-    });
-  }
-}
-
-function createDeleteButton(listItem, item, editableSection) {
+function createDeleteButton(listItem, item, editableSection, editButton) {
   const deleteButton = createButton("Eliminar");
+  const { deleteStatus } = editableSection;
   deleteButton.addEventListener("click", async () => {
-    await editableSection.deleteItem(item.id);
+    if (deleteButton.disabled) return;
+
+    deleteStatus.textContent = "";
+    editButton.disabled = true;
+    deleteButton.disabled = true;
+    try {
+      await editableSection.deleteItem(item.id);
+    } catch (error) {
+      if (
+        error.status !== 404 ||
+        error.message !== editableSection.notFoundMessage
+      ) {
+        const detail = error.message ? ` ${error.message}` : "";
+        deleteStatus.textContent = `No se ha podido eliminar el recurso.${detail}`;
+        return;
+      }
+
+      deleteStatus.textContent = "El recurso ya se había eliminado.";
+    } finally {
+      editButton.disabled = false;
+      deleteButton.disabled = false;
+    }
 
     const itemIndex = editableSection.list.indexOf(item);
     if (itemIndex !== -1) {

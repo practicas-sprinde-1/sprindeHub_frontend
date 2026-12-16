@@ -1,7 +1,9 @@
 import { modifyTag } from "../api/tag.api.js";
+import { showFieldErrors } from "../components/field-errors.js";
 import {
   createTagEditorFields,
   getTagChanges,
+  validateTagFields,
 } from "../components/tag-form.js";
 import { showNotification } from "../components/notifications.js";
 
@@ -71,6 +73,7 @@ export function createEditTagModal(tag, refreshTable) {
 
 async function saveTagChanges(tag, modal, refreshTable) {
   if (modal.isSaving) return;
+  if (!validateTagFields(modal.inputs)) return;
 
   modal.statusMessage.hidden = true;
   setSavingState(modal, true);
@@ -79,6 +82,10 @@ async function saveTagChanges(tag, modal, refreshTable) {
     const savedTag = await modifyTag(changes, tag.id);
     Object.assign(tag, savedTag);
   } catch (error) {
+    if (showFieldErrors(error, modal.inputs)) {
+      return;
+    }
+
     modal.statusMessage.textContent = error.message;
     modal.statusMessage.hidden = false;
     return;

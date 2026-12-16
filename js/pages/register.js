@@ -1,14 +1,22 @@
 import { register } from "../api/auth.api.js";
+import { getInputsByName, showFieldErrors } from "../components/field-errors.js";
 
-//Crea una variable buscando el elemento cuyo id sea 'login-form # -> id .->clase'
-const registerForm = document.querySelector("#register-form");
+const REGISTRATION_DISABLED = true;
 
-registerForm.addEventListener("submit", async (event) => {
-  const registerMessage = document.querySelector("#register-message");
-  //No se ejecuta la acción automática del navegador
+if (REGISTRATION_DISABLED) {
+  window.location.replace("./login.html");
+} else {
+  document
+    .querySelector("#register-form")
+    .addEventListener("submit", submitRegistration);
+  document.querySelector(".register-card").hidden = false;
+}
+
+async function submitRegistration(event) {
   event.preventDefault();
-  //crea un objeto con los datos del formulario
-  const formData = new FormData(registerForm);
+  const registerMessage = document.querySelector("#register-message");
+  const form = event.currentTarget;
+  const formData = new FormData(form);
 
   const credentials = {
     email: formData.get("email"),
@@ -17,13 +25,18 @@ registerForm.addEventListener("submit", async (event) => {
   };
 
   try {
-    const userData = await register(credentials);
+    await register(credentials);
 
     registerMessage.textContent = "Registro completado. Iniciando sesión...";
 
     window.location.replace("/index.html");
   } catch (error) {
-    registerMessage.textContent =
-      error.message || "No se ha podido crear la cuenta.";
+    const fields = getInputsByName(form.elements);
+    registerMessage.textContent = "";
+    if (showFieldErrors(error, fields)) {
+      return;
+    }
+
+    registerMessage.textContent = error.message || "No se ha podido crear la cuenta.";
   }
-});
+}
