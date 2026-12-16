@@ -2,6 +2,7 @@ import { modifyTag } from "../api/tag.api.js";
 import {
   createTagEditorFields,
   getTagChanges,
+  validateTagFields,
 } from "../components/tag-form.js";
 import { showNotification } from "../components/notifications.js";
 
@@ -71,6 +72,7 @@ export function createEditTagModal(tag, refreshTable) {
 
 async function saveTagChanges(tag, modal, refreshTable) {
   if (modal.isSaving) return;
+  if (!validateTagFields(modal.inputs)) return;
 
   modal.statusMessage.hidden = true;
   setSavingState(modal, true);

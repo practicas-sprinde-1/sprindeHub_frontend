@@ -4,6 +4,7 @@ import { showNotification } from "../components/notifications.js";
 import {
   createTagEditorFields,
   getTagChanges,
+  validateTagFields,
 } from "../components/tag-form.js";
 
 export async function openNewTagModal(onSaveSuccess) {
@@ -74,6 +75,7 @@ async function loadClients(modal) {
 }
 async function saveNewTag(modal, onSaveSuccess) {
   if (modal.isSaving || modal.formFields.disabled) return;
+  if (!validateTagFields(modal.inputs)) return;
 
   const formValues = modal.form.elements;
   const tagData = {
