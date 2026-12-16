@@ -1,4 +1,8 @@
-import { createHeader, loadSessionWithRetry } from "../components/header.js";
+import {
+  createHeader,
+  getPageRequestOptions,
+  loadSessionWithRetry,
+} from "../components/header.js";
 import { createPaginatedTable } from "../components/paginated-table.js";
 import { createNewUserModal } from "../features/user-create-modal.js";
 import { createEditUserModal } from "../features/user-edit-modal.js";
@@ -36,6 +40,7 @@ const usersTable =
         nextPageButton,
         pageInformation,
         loadPage: loadUsersPage,
+        getRequestOptions: getPageRequestOptions,
         createRow: createUserRow,
         errorTitle: "No se han podido cargar los usuarios",
         onLoad: () => {
@@ -63,7 +68,7 @@ if (currentUser) {
 }
 
 function configureHeader() {
-  const header = createHeader(currentUser, "./profile.html");
+  const header = createHeader(currentUser, "./profile.html", usersTable?.reload);
   headerContainer.append(header);
 }
 
@@ -98,8 +103,8 @@ function loadUsers() {
   return usersTable.load();
 }
 
-async function loadUsersPage({ limit, offset, search }) {
-  const users = await getUsers("users", limit, offset, search);
+async function loadUsersPage({ limit, offset, search, requestOptions }) {
+  const users = await getUsers("users", limit, offset, search, requestOptions);
 
   // GET /admin/users devuelve una lista, sin total de registros.
   return { items: users };
