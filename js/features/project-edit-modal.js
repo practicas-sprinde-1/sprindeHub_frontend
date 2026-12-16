@@ -568,6 +568,8 @@ function renderItemEditor(listItem, item, editableSection, isNew = false) {
   });
 
   saveButton.addEventListener("click", async () => {
+    if (saveButton.disabled) return;
+
     saveError.textContent = "";
     if (urlInput && !validateUrlInput(urlInput, saveError)) {
       return;
@@ -579,6 +581,8 @@ function renderItemEditor(listItem, item, editableSection, isNew = false) {
         return;
       }
 
+      saveButton.disabled = true;
+      cancelButton.disabled = true;
       const savedItem = await updateListItem(
         item,
         changes,
@@ -595,6 +599,9 @@ function renderItemEditor(listItem, item, editableSection, isNew = false) {
 
       saveError.textContent =
         error.message || "No se ha podido guardar el recurso.";
+    } finally {
+      saveButton.disabled = false;
+      cancelButton.disabled = false;
     }
   });
 
